@@ -261,6 +261,19 @@ class FightsTest {
   }
 
   @Test
+  void theRunKnowsItsBossForTrophies() {
+    useKit(fightKit(tuning(12, 0), warden()));
+    PlayerMock a = player("Ann");
+    runs.startRun(a, "delve", 1);
+    RunManager.ActiveRun ar = only();
+    assertEquals("warden", RunManager.bossId(ar), "the boss room's own pick");
+    useKit(fightKit(tuning(12, 0)));
+    runs.startRun(player("Bo"), "delve", 1);
+    RunManager.ActiveRun bare = runs.runs().stream().filter(r -> r != ar).findFirst().orElseThrow();
+    assertEquals("", RunManager.bossId(bare), "a kit without bosses");
+  }
+
+  @Test
   void wavesComeWithWarningsAndTheRoomClears() {
     useKit(fightKit(tuning(12, 0), warden()));
     PlayerMock a = player("Ann");

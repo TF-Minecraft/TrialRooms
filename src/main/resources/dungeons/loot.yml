@@ -126,20 +126,12 @@ spoils:
 # player doesn't have yet, by running unlock-command ({player}, {permission}) on the console.
 cosmetics:
   unlock-command: "lp user {player} permission set {permission} true"
+  # A trophy is set per boss (boss: the kit's boss id) and difficulty; recipe: limits it to one
+  # dungeon (left out, it drops in every dungeon that boss ends). Trophies are rolled in order, and
+  # the first that hits is the one. Bosses without trophy art yet drop none.
   trophies:
-    - {recipe: delve_seithr, difficulty: normal, chance: 0.05, item: ia.tfmc_dungeons:golem_head_normal, name: "Ice Golem Trophy"}
-    - {recipe: delve_seithr, difficulty: hard, chance: 0.08, item: ia.tfmc_dungeons:golem_head_hard, name: "Ice Golem Trophy (Hard)"}
-    - {recipe: delve_seithr, difficulty: nightmare, chance: 0.12, item: ia.tfmc_dungeons:golem_head_nightmare, name: "Ice Golem Trophy (Nightmare)"}
-  # (the bigger parties' trophies, from the same boss for now)
-    - {recipe: dungeon_seithr, difficulty: normal, chance: 0.05, item: ia.tfmc_dungeons:golem_head_normal, name: "Ice Golem Trophy"}
-    - {recipe: dungeon_seithr, difficulty: hard, chance: 0.08, item: ia.tfmc_dungeons:golem_head_hard, name: "Ice Golem Trophy (Hard)"}
-    - {recipe: dungeon_seithr, difficulty: nightmare, chance: 0.12, item: ia.tfmc_dungeons:golem_head_nightmare, name: "Ice Golem Trophy (Nightmare)"}
-    - {recipe: warband_seithr, difficulty: normal, chance: 0.05, item: ia.tfmc_dungeons:golem_head_normal, name: "Ice Golem Trophy"}
-    - {recipe: warband_seithr, difficulty: hard, chance: 0.08, item: ia.tfmc_dungeons:golem_head_hard, name: "Ice Golem Trophy (Hard)"}
-    - {recipe: warband_seithr, difficulty: nightmare, chance: 0.12, item: ia.tfmc_dungeons:golem_head_nightmare, name: "Ice Golem Trophy (Nightmare)"}
-    - {recipe: delve_seithr, difficulty: mythic, chance: 0.2, item: ia.tfmc_dungeons:golem_head_mythic, name: "Ice Golem Trophy (Mythic)"}
-    - {recipe: dungeon_seithr, difficulty: mythic, chance: 0.2, item: ia.tfmc_dungeons:golem_head_mythic, name: "Ice Golem Trophy (Mythic)"}
-    - {recipe: warband_seithr, difficulty: mythic, chance: 0.2, item: ia.tfmc_dungeons:golem_head_mythic, name: "Ice Golem Trophy (Mythic)"}
+    - {boss: ice_golem, difficulty: normal, chance: 0.05, item: ia.tfmc_dungeons:golem_head_normal, name: "Ice Golem Trophy"}
+    - {boss: vaaramereios, difficulty: mythic, chance: 0.2, item: ia.tfmc_dungeons:vaaramereios_head_mythic, name: "General Vaaramereios Trophy (Mythic)"}
   skins:
     - {recipe: delve_seithr, difficulty: mythic, chance: 0.1, permission: armourshop.dungeon.seithr_mythic, name: "Seithr Mythic"}
     - {recipe: dungeon_seithr, difficulty: mythic, chance: 0.1, permission: armourshop.dungeon.seithr_mythic, name: "Seithr Mythic"}

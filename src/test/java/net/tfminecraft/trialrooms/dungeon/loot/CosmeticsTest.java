@@ -34,10 +34,13 @@ public class CosmeticsTest {
   @Test
   void theShippedCosmeticsLoad() {
     Cosmetics c = shipped();
-    assertEquals(1, c.trophies("delve_seithr", "nightmare").size());
+    assertEquals(1, c.trophies("delve_seithr", "normal", "ice_golem").size());
+    assertEquals(List.of(), c.trophies("delve_seithr", "normal", "garrison_captain"), "no art for the Captain yet");
+    assertEquals("vaaramereios", c.trophies("warband_seithr", "mythic", "vaaramereios").getFirst().boss());
+    assertEquals(List.of(), c.trophies("delve_seithr", "mythic", "ice_golem"), "the trophy is the boss's own");
     assertEquals(2, c.skins("delve_seithr", "nightmare").size());
     assertEquals(List.of(), c.skins("delve_seithr", "normal"), "no skins on Normal");
-    assertEquals(List.of(), c.trophies("other", "normal"));
+    assertEquals(1, c.trophies("other", "normal", null).size(), "a boss trophy drops in any dungeon");
     assertEquals(List.of(), c.skins("other", "hard"));
     assertTrue(c.unlockCommand().contains("{player}"));
   }
@@ -48,6 +51,8 @@ public class CosmeticsTest {
     assertNull(Cosmetics.load(new YamlConfiguration(), problems));
     assertTrue(problems.isEmpty(), "no cosmetics section: none");
     for (String bad : List.of("cosmetics: {trophies: [{recipe: d, chance: 0.1, item: i}]}",
+        "cosmetics: {trophies: [{difficulty: hard, chance: 0.1, item: i, name: n}]}",
+        "cosmetics: {trophies: [{boss: b, item: i, name: n}]}",
         "cosmetics: {trophies: [{recipe: d, item: i, name: n}]}",
         "cosmetics: {trophies: [{recipe: d, chance: 2, item: i, name: n}]}",
         "cosmetics: {skins: [{recipe: d, chance: 0.1, permission: p, name: n}]}",
@@ -64,7 +69,15 @@ public class CosmeticsTest {
     ok.loadFromString("cosmetics: {trophies: [{recipe: d, chance: 0.5, item: i, name: n}]}");
     Cosmetics c = Cosmetics.load(ok, problems);
     assertEquals("", c.trophies().getFirst().difficulty(), "a dungeon without difficulties");
-    assertEquals(1, c.trophies("d", "").size());
+    assertEquals(1, c.trophies("d", "", "any_boss").size());
+    ok.loadFromString("cosmetics: {trophies: [{boss: b, recipe: d, chance: 0.5, item: i, name: n},"
+        + " {boss: b, chance: 0.5, item: j, name: m}]}");
+    c = Cosmetics.load(ok, problems);
+    assertEquals(2, c.trophies("d", "", "b").size());
+    assertEquals(List.of("j"), c.trophies("e", "", "b").stream().map(Cosmetics.Trophy::item).toList(),
+        "the dungeon-limited one stays in its dungeon");
+    assertEquals(List.of(), c.trophies("d", "", "c"), "another boss");
+    assertThrows(IllegalArgumentException.class, () -> new Cosmetics.Trophy("", "", "b", 3, "i", "n"));
   }
 
   @Test

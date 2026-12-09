@@ -9,7 +9,7 @@ import org.bukkit.configuration.ConfigurationSection;
 /**
  * Cosmetic rewards that leave dungeons: trophies (placeable furniture, from the boss) and wardrobe
  * skins (ArmourShop looks for normal gear, unlocked at the vault). Both are rare, roll only on runs
- * that still roll items this week, and are set per dungeon and difficulty.
+ * that still roll items this week, and are set per dungeon and difficulty (trophies also per boss).
  *
  * @param unlockCommand the console command that unlocks a skin, with {player} and {permission}
  * @param trophies      the trophies bosses may drop
@@ -20,11 +20,13 @@ public record Cosmetics(String unlockCommand, List<Trophy> trophies, List<Skin> 
     /**
      * A trophy: an item (a TLibs path, ItemsAdder furniture) named for the feat.
      *
+     * @param recipe     the dungeon it drops in, or blank for every dungeon
      * @param difficulty the difficulty it drops on, or blank for a dungeon without difficulties
+     * @param boss       the kit boss it drops from, or blank for whichever boss the run fought
      */
-    public record Trophy(String recipe, String difficulty, double chance, String item, String name) {
+    public record Trophy(String recipe, String difficulty, String boss, double chance, String item, String name) {
         public Trophy {
-            check(chance, recipe);
+            check(chance, recipe.isEmpty() ? boss : recipe);
         }
     }
 
@@ -58,9 +60,14 @@ public record Cosmetics(String unlockCommand, List<Trophy> trophies, List<Skin> 
         return org.bukkit.Bukkit.dispatchCommand(org.bukkit.Bukkit.getConsoleSender(), command);
     }
 
-    /** The trophies of a dungeon at a difficulty (blank for none). */
-    public List<Trophy> trophies(String recipe, String difficulty) {
-        return trophies.stream().filter(t -> t.recipe().equals(recipe) && t.difficulty().equals(difficulty)).toList();
+    /**
+     * The trophies a boss may drop in a dungeon at a difficulty: those set for that dungeon (or every
+     * dungeon) and for that boss (or any boss). A null boss matches every entry.
+     */
+    public List<Trophy> trophies(String recipe, String difficulty, String boss) {
+        return trophies.stream().filter(t -> (t.recipe().isEmpty() || t.recipe().equals(recipe))
+                && t.difficulty().equals(difficulty)
+                && (boss == null || t.boss().isEmpty() || t.boss().equals(boss))).toList();
     }
 
     /** The skins of a dungeon at a difficulty (blank for none). */
@@ -77,7 +84,12 @@ public record Cosmetics(String unlockCommand, List<Trophy> trophies, List<Skin> 
         try {
             List<Trophy> trophies = new ArrayList<>();
             for (Map<?, ?> m : s.getMapList("trophies")) {
-                trophies.add(new Trophy(text(m, "recipe"), optional(m, "difficulty"), number(m, "chance"), text(m, "item"),
+                String recipe = optional(m, "recipe");
+                String boss = optional(m, "boss");
+                if (recipe.isEmpty() && boss.isEmpty()) {
+                    throw new IllegalArgumentException("a trophy without recipe or boss");
+                }
+                trophies.add(new Trophy(recipe, optional(m, "difficulty"), boss, number(m, "chance"), text(m, "item"),
                         text(m, "name")));
             }
             List<Skin> skins = new ArrayList<>();
@@ -105,7 +117,7 @@ public record Cosmetics(String unlockCommand, List<Trophy> trophies, List<Skin> 
 
     private static double number(Map<?, ?> m, String key) {
         if (!(m.get(key) instanceof Number v)) {
-            throw new IllegalArgumentException(m.get("recipe") + ": no " + key);
+            throw new IllegalArgumentException((m.get("recipe") != null ? m.get("recipe") : m.get("boss")) + ": no " + key);
         }
         return v.doubleValue();
     }

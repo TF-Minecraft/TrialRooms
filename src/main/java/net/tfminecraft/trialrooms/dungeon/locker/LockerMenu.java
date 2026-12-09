@@ -68,6 +68,21 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
     /** The gun the selected one trades parts with, or null. */
     private String trading;
     private List<LockerExtras.Part> parts = List.of();
+    /** True just after a socket, until TLibs has put the item's look back (clicks wait meanwhile). */
+    private boolean settling;
+
+    /**
+     * Runs a task a little later, after TLibs' rebuild of a socketed item. TLibs writes the rebuilt
+     * item a tick after the socket, onto the menu slot that was clicked, or, when that slot shows
+     * something else by then, onto any matching item it finds, the player's own inventory included.
+     * So the screen holds still until it has.
+     */
+    static java.util.function.Consumer<Runnable> later = LockerMenu::afterRebuild;
+    static final long SETTLE_TICKS = 2;
+
+    static void afterRebuild(Runnable task) {
+        Bukkit.getScheduler().runTaskLater(Bukkit.getPluginManager().getPlugin("TrialRooms"), task, SETTLE_TICKS);
+    }
 
     /** @param canSwap whether the player stands where loadouts may be put on and taken off */
     public LockerMenu(LockerService service, Player player, Predicate<Player> canSwap) {
@@ -266,6 +281,9 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
     /** A click, plain or with shift held. */
     @Override
     public void click(int slot, boolean shift) {
+        if (settling) {
+            return; // (a socketed item's look is still being put back on its slot)
+        }
         Locker l = service.locker(player);
         if (l == null) {
             inventory.clear(); // the character went away under the menu
@@ -308,9 +326,15 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
             player.sendMessage(extras.socket(player, selected, id));
             selected = null;
             // Show the page the item is on: TLibs puts a socketed item's look back a tick later on a
-            // matching item in the open screen, and this keeps that the item's own icon here.
+            // matching item in the open screen, and this keeps that the item's own icon here. Clicks
+            // wait until it has, so nothing moves that icon first (see later).
             int at = new ArrayList<>(l.items().keySet()).indexOf(id);
             page = Math.max(0, at) / PAGE;
+            settling = true;
+            later.accept(() -> {
+                settling = false;
+                render();
+            });
             return;
         }
         selected = id.equals(selected) ? null : id;

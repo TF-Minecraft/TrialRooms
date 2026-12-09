@@ -71,7 +71,8 @@ public final class DungeonRewards implements RunRewards, LockerExtras {
      * only on runs that still roll items this week, so they follow the weekly limit like gear.
      */
     @Override
-    public void feat(Player p, String recipe, String difficulty, Moment moment, UUID run, List<String> party) {
+    public void feat(Player p, String recipe, String difficulty, String boss, Moment moment, UUID run,
+            List<String> party) {
         Cosmetics c = cosmetics.get();
         Locker l = c == null ? null : lockers.locker(p);
         if (l == null || !l.lastRun().equals(run.toString()) || !l.lastRunRewarded()) {
@@ -83,7 +84,7 @@ public final class DungeonRewards implements RunRewards, LockerExtras {
             return; // (this player's characters together have had this week's cosmetic runs here)
         }
         if (moment == Moment.BOSS) {
-            for (Cosmetics.Trophy t : c.trophies(recipe, difficulty)) {
+            for (Cosmetics.Trophy t : c.trophies(recipe, difficulty, boss)) {
                 if (rng.nextDouble() < t.chance()) {
                     trophy(p, l, t, party);
                     return;

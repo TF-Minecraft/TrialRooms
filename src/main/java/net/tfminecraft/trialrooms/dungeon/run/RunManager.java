@@ -39,6 +39,7 @@ import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.tfminecraft.trialrooms.dungeon.DungeonModule;
 import net.tfminecraft.trialrooms.dungeon.event.EventKind;
+import net.tfminecraft.trialrooms.dungeon.fight.BossDef;
 import net.tfminecraft.trialrooms.dungeon.event.EventPlanner;
 import net.tfminecraft.trialrooms.dungeon.generator.DungeonLayout;
 import net.tfminecraft.trialrooms.dungeon.load.DungeonKit;
@@ -1917,6 +1918,19 @@ public final class RunManager {
         record(ar);
     }
 
+    /**
+     * The id of the boss a run fights: the same pick as the boss room's (named by the recipe or staff,
+     * else seeded from the run's tier pool). Blank when the kit has no fights or no boss.
+     */
+    static String bossId(ActiveRun ar) {
+        if (ar.kit.fights() == null) {
+            return "";
+        }
+        BossDef b = ar.kit.fights().atTier(ar.rules.tier()).bossFor(ar.rules.boss(), ar.rules.tier(),
+                ar.run.layout().seed());
+        return b == null ? "" : b.id();
+    }
+
     /** A feat for each member still playing: trophies and wardrobe skins may come of it. */
     private void feat(ActiveRun ar, RunRewards.Moment moment) {
         if (rewards != null && ar.holding) { // (holding ends as the vault is reached)
@@ -1924,10 +1938,11 @@ public final class RunManager {
         }
         if (rewards != null) {
             String d = ar.difficulty == null ? "" : ar.difficulty.id();
+            String boss = bossId(ar);
             List<String> party = stayed(ar);
             forPlaying(ar, "the " + moment + " cosmetics", p -> {
                 if (ar.run.member(p.getUniqueId()).status() != Status.OUT) { // (spectators carried along get none)
-                    rewards.feat(p, ar.run.recipeId(), d, moment, ar.run.id(), party);
+                    rewards.feat(p, ar.run.recipeId(), d, boss, moment, ar.run.id(), party);
                 }
             });
         }

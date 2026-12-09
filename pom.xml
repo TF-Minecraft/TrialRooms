@@ -20,7 +20,7 @@
         <rpcharacters.version>2.45.0</rpcharacters.version>
         <advancedcrafting.version>2.10.0</advancedcrafting.version>
         <gunsandgadgets.version>2.7.0</gunsandgadgets.version>
-        <magic.version>0.17.0</magic.version>
+        <magic.version>0.18.0</magic.version>
     </properties>
 
     <dependencies>

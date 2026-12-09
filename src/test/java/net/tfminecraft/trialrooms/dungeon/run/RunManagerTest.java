@@ -436,15 +436,15 @@ class RunManagerTest {
       }
 
       @Override
-      public void feat(org.bukkit.entity.Player p, String recipe, String difficulty, RunRewards.Moment moment,
-          java.util.UUID run, List<String> party) {
-        feats.add(p.getName() + " " + recipe + " [" + difficulty + "] " + moment + " " + party);
+      public void feat(org.bukkit.entity.Player p, String recipe, String difficulty, String boss,
+          RunRewards.Moment moment, java.util.UUID run, List<String> party) {
+        feats.add(p.getName() + " " + recipe + " [" + difficulty + "] {" + boss + "} " + moment + " " + party);
       }
     });
     PlayerMock a = player("Ann");
     runs.useGate(a, gates.add(main.getBlockAt(10, 69, 10), "delve"));
     win(a, 65_000);
-    assertEquals(List.of("Ann delve [] BOSS [Ann]", "Ann delve [] VAULT [Ann]"), feats);
+    assertEquals(List.of("Ann delve [] {} BOSS [Ann]", "Ann delve [] {} VAULT [Ann]"), feats, "a kit without fights: no boss");
     assertEquals(65_000, records.top("delve", null, 1).getFirst().millis());
     assertTrue(nextMatching(a, "A new record: §f1:05 §7(solo)"));
     runs.useGate(a, gates.add(main.getBlockAt(12, 69, 10), "delve"));
@@ -467,7 +467,7 @@ class RunManagerTest {
     win(a, 90_000);
     assertTrue(nextMatching(a, "A new record: §f1:30 §7(Normal, solo)"));
     assertEquals(1, records.top("delve", "normal", 1).size());
-    assertTrue(feats.contains("Ann delve [normal] VAULT [Ann]"), feats.toString());
+    assertTrue(feats.contains("Ann delve [normal] {} VAULT [Ann]"), feats.toString());
     // a member who left is no part of the record; one out of the fight is, but rolls no cosmetics
     difficulties = List.of();
     feats.clear();
@@ -481,7 +481,7 @@ class RunManagerTest {
     ar.run.bleedOut(c.getUniqueId());
     ar.run.bleedOut(c.getUniqueId());
     win(a, 100_000);
-    assertEquals(List.of("Ann delve [] BOSS [Ann, Cy]", "Ann delve [] VAULT [Ann, Cy]"), feats);
+    assertEquals(List.of("Ann delve [] {} BOSS [Ann, Cy]", "Ann delve [] {} VAULT [Ann, Cy]"), feats);
     assertEquals(List.of("Ann", "Cy"), records.top("delve", null, 2).getFirst().names());
     assertEquals("party of 3", RunManager.size(3));
     assertEquals("solo", RunManager.size(1));
@@ -593,8 +593,8 @@ class RunManagerTest {
       }
 
       @Override
-      public void feat(org.bukkit.entity.Player p, String recipe, String difficulty, RunRewards.Moment moment,
-          java.util.UUID run, List<String> party) {
+      public void feat(org.bukkit.entity.Player p, String recipe, String difficulty, String boss,
+          RunRewards.Moment moment, java.util.UUID run, List<String> party) {
         got.add(p.getName() + " feat " + moment);
       }
     };

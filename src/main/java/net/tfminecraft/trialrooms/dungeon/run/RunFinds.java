@@ -237,7 +237,8 @@ final class RunFinds {
             }
             if (f.moment() == RunRewards.Moment.BOSS) {
                 List<String> party = ar.securedParty.isEmpty() ? RunManager.stayed(ar) : ar.securedParty;
-                runs.safely(p, "a trophy roll", () -> rewards.feat(p, ar.run.recipeId(), d, f.moment(), ar.run.id(), party));
+                runs.safely(p, "a trophy roll", () -> rewards.feat(p, ar.run.recipeId(), d, RunManager.bossId(ar),
+                        f.moment(), ar.run.id(), party));
             }
         }
         if (!failed.isEmpty() && store != null) {

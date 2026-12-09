@@ -132,8 +132,10 @@ public interface RunRewards {
      * reached (a wardrobe skin may unlock).
      *
      * @param difficulty the run's difficulty id, blank for a dungeon without difficulties
+     * @param boss       the id of the kit boss the run fought (or meets), blank when the kit has none
      * @param party      who played the run
      */
-    default void feat(Player player, String recipe, String difficulty, Moment moment, UUID run, List<String> party) {
+    default void feat(Player player, String recipe, String difficulty, String boss, Moment moment, UUID run,
+            List<String> party) {
     }
 }
