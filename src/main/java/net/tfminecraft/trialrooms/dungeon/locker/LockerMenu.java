@@ -312,7 +312,9 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
                 stashClick(l, ids.get(at), shift);
             }
         }
-        render();
+        if (!settling) {
+            render();
+        } // (just socketed: the clicked slot keeps the item's icon until TLibs has written onto it, see later)
     }
 
     private void stashClick(Locker l, String id, boolean shift) {
@@ -326,8 +328,9 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
             player.sendMessage(extras.socket(player, selected, id));
             selected = null;
             // Show the page the item is on: TLibs puts a socketed item's look back a tick later on a
-            // matching item in the open screen, and this keeps that the item's own icon here. Clicks
-            // wait until it has, so nothing moves that icon first (see later).
+            // matching item in the open screen, and this keeps that the item's own icon here. Until it
+            // has, the screen is not drawn again (the gem leaving shifts the icons) and clicks wait, so
+            // the clicked slot still shows the item, even if the menu is closed meanwhile (see later).
             int at = new ArrayList<>(l.items().keySet()).indexOf(id);
             page = Math.max(0, at) / PAGE;
             settling = true;

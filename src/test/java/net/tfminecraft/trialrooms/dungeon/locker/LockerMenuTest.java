@@ -335,6 +335,8 @@ class LockerMenuTest {
     assertEquals("socketed", last());
     // the screen holds still until TLibs has put the socketed item's look back on its slot
     assertEquals(1, waiting.size());
+    assertEquals(Material.AMETHYST_SHARD, m.getInventory().getItem(LockerMenu.STASH + 2).getType(),
+        "not drawn again yet: the clicked slot keeps what it showed");
     m.getInventory().setItem(LockerMenu.STASH + 1, new ItemStack(Material.DIRT)); // (TLibs' write)
     m.click(LockerMenu.NEXT);
     m.click(LockerMenu.STASH);
