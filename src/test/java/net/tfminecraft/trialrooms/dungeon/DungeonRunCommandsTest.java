@@ -271,7 +271,7 @@ class DungeonRunCommandsTest {
     when(runs.lockers()).thenReturn(lockers);
     c.run(console, new String[] {"loot"});
     c.run(console, new String[] {"loot", "Nobody"});
-    verify(console, times(2)).sendMessage("§cUsage: /tr dungeon loot <player> [tier] [rarity|any] [item]");
+    verify(console, times(2)).sendMessage("§cUsage: /tr dungeon loot <player> [tier] [rarity|any] [item|gem|any] [set]");
     c.run(console, new String[] {"loot", "Ann", "two"});
     verify(console).sendMessage("§cThe tier must be a whole number.");
     when(loot.roll(ann, 1, null, null)).thenReturn(new net.tfminecraft.trialrooms.dungeon.loot.DungeonLoot.Rolled(null, "nope"));
@@ -289,6 +289,10 @@ class DungeonRunCommandsTest {
     when(loot.roll(ann, 2, null, null)).thenReturn(new net.tfminecraft.trialrooms.dungeon.loot.DungeonLoot.Rolled(rolled, null));
     c.run(console, new String[] {"loot", "Ann", "2", "ANY"});
     verify(console, times(2)).sendMessage("§aRimebound Sword is in Ann's dungeon locker.");
+    // an item of a chosen gear set
+    when(loot.rollSet(ann, 2, null, null, "garrison")).thenReturn(new net.tfminecraft.trialrooms.dungeon.loot.DungeonLoot.Rolled(null, "a set"));
+    c.run(console, new String[] {"loot", "Ann", "2", "any", "any", "garrison"});
+    verify(console).sendMessage("§ca set");
     assertTrue(c.complete(new String[] {"lo"}).containsAll(List.of("locker", "loot")));
     // a gem, when the rewards say how gems are made
     when(module.rewardRules()).thenReturn(net.tfminecraft.trialrooms.dungeon.loot.RewardsTest.shippedRules());

@@ -394,7 +394,7 @@ public final class DungeonCommand {
         }
         Player target = args.length >= 2 ? Bukkit.getPlayerExact(args[1]) : null;
         if (target == null) {
-            sender.sendMessage("§cUsage: /tr dungeon loot <player> [tier] [rarity|any] [item]");
+            sender.sendMessage("§cUsage: /tr dungeon loot <player> [tier] [rarity|any] [item|gem|any] [set]");
             return;
         }
         int tier;
@@ -406,9 +406,12 @@ public final class DungeonCommand {
         }
         String rarity = args.length >= 4 && !args[3].equalsIgnoreCase("any") ? args[3] : null;
         boolean gem = args.length >= 5 && args[4].equalsIgnoreCase("gem");
+        String base = args.length >= 5 && !args[4].equalsIgnoreCase("any") ? args[4] : null;
+        String set = args.length >= 6 ? args[5] : null;
         var rules = module.rewardRules();
         DungeonLoot.Rolled r = gem && rules != null ? loot.gem(tier, rarity, rules.gemPool(), rules.gemTemplate())
-                : loot.roll(target, tier, rarity, args.length >= 5 ? args[4] : null);
+                : set != null ? loot.rollSet(target, tier, rarity, base, set)
+                : loot.roll(target, tier, rarity, base);
         if (r.item() == null) {
             sender.sendMessage("§c" + r.problem());
             return;

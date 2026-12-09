@@ -111,6 +111,23 @@ class DungeonLootTest {
   }
 
   @Test
+  void staffCanAskForAGearSet() {
+    forge.recipes.put("sword", new LootForge.Recipe("sword.custom_sword", Map.of("attack_damage", 6.0), Set.of()));
+    DungeonLoot.Rolled r = loot().rollSet(ann, 1, null, "sword", "garrison");
+    assertNotNull(r.item(), r.problem());
+    LootRoller.Plan plan = forge.made.getFirst();
+    assertEquals("garrison", plan.set().id(), "the Seithr set comes up outside its dungeon too");
+    assertEquals(kit.sets().get("garrison").rarity(), plan.rarity().id(), "at the set's own rarity");
+    assertEquals("uncommon", loot().rollSet(ann, 1, "UNCOMMON", "sword", "delver").rarity());
+    assertEquals("delver", forge.made.getLast().set().id());
+    assertTrue(loot().rollSet(ann, 1, null, "sword", "nope").problem().startsWith("There is no gear set nope (sets: delver"));
+    assertEquals("The " + kit.sets().get("delver").name() + " set only comes as uncommon.",
+        loot().rollSet(ann, 1, "epic", "sword", "delver").problem());
+    kit = null;
+    assertTrue(loot().rollSet(ann, 1, null, null, "delver").problem().startsWith("Dungeon loot is off"));
+  }
+
+  @Test
   void staffCanForceTheRarityAndTheItem() {
     forge.recipes.put("sword", new LootForge.Recipe("sword.custom_sword", Map.of("attack_damage", 6.0), Set.of()));
     DungeonLoot.Rolled r = loot().roll(ann, 1, "epic", "sword");

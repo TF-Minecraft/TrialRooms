@@ -37,6 +37,12 @@ public record LootKit(Map<String, String> standard, List<Rarity> rarities, Map<I
         Map<String, Map<String, Range>> pools, List<Base> bases, List<String> prefixes, List<String> suffixes,
         String looks, Map<String, GearSet> sets, Map<String, Double> worth, Set<String> unscaled) {
 
+    /** This kit with one gear set only, so every roll comes out of it (staff: an item of a chosen set). */
+    public LootKit only(GearSet set) {
+        return new LootKit(standard, rarities, tiers, socket, pools, bases, prefixes, suffixes, looks,
+                Map.of(set.id(), set), worth, unscaled);
+    }
+
     /** How rare and how strong. */
     public record Rarity(String id, String name, int weight, double power, int bonus, int sockets, String colour) {
         public Rarity {
