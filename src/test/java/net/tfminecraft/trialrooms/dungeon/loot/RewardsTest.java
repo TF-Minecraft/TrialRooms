@@ -485,13 +485,16 @@ public class RewardsTest {
     assertEquals(java.util.Set.of(), other.firstTrophies());
     verify(log).warning("[dungeons] trophy: no item v.banner");
     verify(log).warning("[dungeons] a trophy's bad-luck count could not be saved for Ann");
-    // a certain bust whose item is missing: nothing, and its count stays
+    // a certain bust whose item is missing: not given and its count stays, but the head still rolls
     other.trophyMisses("v.bust", 2);
     when(loot.item("v.bust")).thenReturn(null);
     new DungeonRewards(loot, lockers, () -> rules, doubles(0.9), now::get, ZoneId.of("UTC"), () -> null, log)
         .cosmetics(() -> c, cmd -> true).feat(ann, "d", "hard", "golem", Moment.BOSS, run, List.of("Ann"));
     assertEquals(2, other.trophyMisses("v.bust"));
     verify(lockers, never()).owe(eq(other), any());
+    new DungeonRewards(loot, lockers, () -> rules, doubles(0.1), now::get, ZoneId.of("UTC"), () -> null, log)
+        .cosmetics(() -> c, cmd -> true).feat(ann, "d", "hard", "golem", Moment.BOSS, run, List.of("Ann"));
+    verify(lockers).owe(eq(other), any());
   }
 
   @Test

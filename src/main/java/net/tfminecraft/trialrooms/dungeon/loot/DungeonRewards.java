@@ -106,7 +106,7 @@ public final class DungeonRewards implements RunRewards, LockerExtras {
      * A boss's trophies for one player: each first-win trophy this character has not had yet, then at
      * most one by chance, rolled in order (one with a guarantee is certain on its guarantee-th kill
      * without it, and counts the kills it missed). Records and trophies are saved together. A trophy
-     * whose item is missing is not given and leaves its records as they were.
+     * whose item is missing is not given, leaves its records as they were, and lets the next one roll.
      */
     private void trophies(Player p, Locker l, List<Cosmetics.Trophy> ts, List<String> party) {
         List<Cosmetics.Trophy> won = new java.util.ArrayList<>();
@@ -133,8 +133,9 @@ public final class DungeonRewards implements RunRewards, LockerExtras {
                     l.trophyMisses(t.item(), 0);
                     won.add(t);
                     items.add(it);
+                    break;
                 }
-                break;
+                continue; // (a missing item keeps its count, and the next trophy still rolls)
             }
             if (t.guarantee() > 0) {
                 l.trophyMisses(t.item(), misses);

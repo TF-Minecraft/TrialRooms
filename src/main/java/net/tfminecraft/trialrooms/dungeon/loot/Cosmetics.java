@@ -102,7 +102,11 @@ public record Cosmetics(String unlockCommand, List<Trophy> trophies, List<Skin> 
                     throw new IllegalArgumentException("a trophy without recipe or boss");
                 }
                 boolean first = Boolean.TRUE.equals(m.get("first"));
-                int guarantee = m.get("guarantee") instanceof Number g ? g.intValue() : 0;
+                Object g = m.get("guarantee");
+                if (g != null && !(g instanceof Number)) {
+                    throw new IllegalArgumentException(text(m, "item") + ": a guarantee that is a number");
+                }
+                int guarantee = g == null ? 0 : ((Number) g).intValue();
                 trophies.add(new Trophy(recipe, optional(m, "difficulty"), boss, first ? 1 : number(m, "chance"),
                         text(m, "item"), text(m, "name"), first, guarantee));
             }

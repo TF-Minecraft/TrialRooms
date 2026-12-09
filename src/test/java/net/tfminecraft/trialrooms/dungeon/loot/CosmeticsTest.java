@@ -60,6 +60,7 @@ public class CosmeticsTest {
         "cosmetics: {trophies: [{recipe: d, chance: 2, item: i, name: n}]}",
         "cosmetics: {trophies: [{boss: b, chance: 0.1, guarantee: -1, item: i, name: n}]}",
         "cosmetics: {trophies: [{boss: b, first: true, guarantee: 5, item: i, name: n}]}",
+        "cosmetics: {trophies: [{boss: b, chance: 0.1, guarantee: '25', item: i, name: n}]}",
         "cosmetics: {skins: [{recipe: d, chance: 0.1, permission: p, name: n}]}",
         "cosmetics: {unlock-command: 'lp {player}', skins: [{recipe: d, chance: 0.1, permission: p, name: n}]}",
         "cosmetics: {skins: [{recipe: ' ', chance: 0.1, permission: p, name: n}]}",

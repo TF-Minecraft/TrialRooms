@@ -130,7 +130,8 @@ cosmetics:
   # dungeon (left out, it drops in every dungeon that boss ends). first: true gives it once, on a
   # character's first win over that boss at that difficulty, besides the rest. The others are rolled
   # in order and at most one drops a kill; guarantee: N makes it certain on the Nth kill without it
-  # (bad-luck protection, counted per character, back to 0 when it drops). Each boss gives its banner
+  # (bad-luck protection, counted per character, back to 0 when it drops; list it before the others,
+  # as a kill where an earlier one drops doesn't count for it). Each boss gives its banner
   # for the first win, its bust (rare, with a guarantee) and its mounted head.
   trophies:
     - {boss: ice_golem, difficulty: normal, first: true, item: ia.tfmc_dungeons:golem_banner_normal, name: "Ice Golem Banner"}
