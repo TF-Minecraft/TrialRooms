@@ -35,12 +35,13 @@ public class CosmeticsTest {
   void theShippedCosmeticsLoad() {
     Cosmetics c = shipped();
     assertEquals(1, c.trophies("delve_seithr", "normal", "ice_golem").size());
-    assertEquals(List.of(), c.trophies("delve_seithr", "normal", "garrison_captain"), "no art for the Captain yet");
+    assertEquals("ia.tfmc_dungeons:garrison_captain_head_normal",
+        c.trophies("delve_seithr", "normal", "garrison_captain").getFirst().item(), "the Captain drops his own");
     assertEquals("vaaramereios", c.trophies("warband_seithr", "mythic", "vaaramereios").getFirst().boss());
     assertEquals(List.of(), c.trophies("delve_seithr", "mythic", "ice_golem"), "the trophy is the boss's own");
     assertEquals(2, c.skins("delve_seithr", "nightmare").size());
     assertEquals(List.of(), c.skins("delve_seithr", "normal"), "no skins on Normal");
-    assertEquals(1, c.trophies("other", "normal", null).size(), "a boss trophy drops in any dungeon");
+    assertEquals(2, c.trophies("other", "normal", null).size(), "a boss trophy drops in any dungeon");
     assertEquals(List.of(), c.skins("other", "hard"));
     assertTrue(c.unlockCommand().contains("{player}"));
   }
