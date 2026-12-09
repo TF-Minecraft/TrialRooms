@@ -113,7 +113,7 @@ class DungeonLootTest {
   @Test
   void staffCanAskForAGearSet() {
     forge.recipes.put("sword", new LootForge.Recipe("sword.custom_sword", Map.of("attack_damage", 6.0), Set.of()));
-    DungeonLoot.Rolled r = loot().rollSet(ann, 1, null, "sword", "garrison");
+    DungeonLoot.Rolled r = loot().rollSet(ann, 1, null, "sword", "Garrison");
     assertNotNull(r.item(), r.problem());
     LootRoller.Plan plan = forge.made.getFirst();
     assertEquals("garrison", plan.set().id(), "the Seithr set comes up outside its dungeon too");

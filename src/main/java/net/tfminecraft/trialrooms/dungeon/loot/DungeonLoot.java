@@ -99,7 +99,7 @@ public final class DungeonLoot {
         if (k == null) {
             return new Rolled(null, "Dungeon loot is off: loot.yml has problems (see /tr dungeon reload).");
         }
-        GearSet set = k.sets().get(setId);
+        GearSet set = k.sets().values().stream().filter(g -> g.id().equalsIgnoreCase(setId)).findFirst().orElse(null);
         if (set == null) {
             return new Rolled(null, "There is no gear set " + setId + " (sets: " + String.join(", ", k.sets().keySet())
                     + ").");

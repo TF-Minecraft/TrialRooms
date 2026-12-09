@@ -408,6 +408,10 @@ public final class DungeonCommand {
         boolean gem = args.length >= 5 && args[4].equalsIgnoreCase("gem");
         String base = args.length >= 5 && !args[4].equalsIgnoreCase("any") ? args[4] : null;
         String set = args.length >= 6 ? args[5] : null;
+        if (gem && set != null) {
+            sender.sendMessage("§cGems belong to no gear set: leave the set out.");
+            return;
+        }
         var rules = module.rewardRules();
         DungeonLoot.Rolled r = gem && rules != null ? loot.gem(tier, rarity, rules.gemPool(), rules.gemTemplate())
                 : set != null ? loot.rollSet(target, tier, rarity, base, set)

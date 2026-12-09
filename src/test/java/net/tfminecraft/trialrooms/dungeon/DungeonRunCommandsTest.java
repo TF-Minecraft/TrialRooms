@@ -293,6 +293,8 @@ class DungeonRunCommandsTest {
     when(loot.rollSet(ann, 2, null, null, "garrison")).thenReturn(new net.tfminecraft.trialrooms.dungeon.loot.DungeonLoot.Rolled(null, "a set"));
     c.run(console, new String[] {"loot", "Ann", "2", "any", "any", "garrison"});
     verify(console).sendMessage("§ca set");
+    c.run(console, new String[] {"loot", "Ann", "2", "any", "gem", "garrison"});
+    verify(console).sendMessage("§cGems belong to no gear set: leave the set out.");
     assertTrue(c.complete(new String[] {"lo"}).containsAll(List.of("locker", "loot")));
     // a gem, when the rewards say how gems are made
     when(module.rewardRules()).thenReturn(net.tfminecraft.trialrooms.dungeon.loot.RewardsTest.shippedRules());
