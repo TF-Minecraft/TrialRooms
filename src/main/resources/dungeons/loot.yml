@@ -127,17 +127,36 @@ spoils:
 cosmetics:
   unlock-command: "lp user {player} permission set {permission} true"
   # A trophy is set per boss (boss: the kit's boss id) and difficulty; recipe: limits it to one
-  # dungeon (left out, it drops in every dungeon that boss ends). Trophies are rolled in order, and
-  # the first that hits is the one. Each boss drops its mounted head on the difficulties it ends.
+  # dungeon (left out, it drops in every dungeon that boss ends). first: true gives it once, on a
+  # character's first win over that boss at that difficulty, besides the rest. The others are rolled
+  # in order and at most one drops a kill; guarantee: N makes it certain on the Nth kill without it
+  # (bad-luck protection, counted per character, back to 0 when it drops). Each boss gives its banner
+  # for the first win, its bust (rare, with a guarantee) and its mounted head.
   trophies:
-    - {boss: ice_golem, difficulty: normal, chance: 0.05, item: ia.tfmc_dungeons:golem_head_normal, name: "Ice Golem Trophy"}
-    - {boss: garrison_captain, difficulty: normal, chance: 0.05, item: ia.tfmc_dungeons:garrison_captain_head_normal, name: "Garrison Captain Trophy"}
-    - {boss: garrison_captain, difficulty: hard, chance: 0.08, item: ia.tfmc_dungeons:garrison_captain_head_hard, name: "Garrison Captain Trophy (Hard)"}
-    - {boss: brood_mother, difficulty: hard, chance: 0.08, item: ia.tfmc_dungeons:brood_mother_head_hard, name: "Brood Mother Trophy (Hard)"}
-    - {boss: brood_mother, difficulty: nightmare, chance: 0.12, item: ia.tfmc_dungeons:brood_mother_head_nightmare, name: "Brood Mother Trophy (Nightmare)"}
-    - {boss: executioner, difficulty: nightmare, chance: 0.12, item: ia.tfmc_dungeons:executioner_head_nightmare, name: "Executioner Trophy (Nightmare)"}
-    - {boss: frost_mage, difficulty: nightmare, chance: 0.12, item: ia.tfmc_dungeons:frost_mage_head_nightmare, name: "Frost Mage Trophy (Nightmare)"}
-    - {boss: vaaramereios, difficulty: mythic, chance: 0.2, item: ia.tfmc_dungeons:vaaramereios_head_mythic, name: "General Vaaramereios Trophy (Mythic)"}
+    - {boss: ice_golem, difficulty: normal, first: true, item: ia.tfmc_dungeons:golem_banner_normal, name: "Ice Golem Banner"}
+    - {boss: ice_golem, difficulty: normal, chance: 0.03, guarantee: 25, item: ia.tfmc_dungeons:golem_bust_normal, name: "Ice Golem Bust"}
+    - {boss: ice_golem, difficulty: normal, chance: 0.05, item: ia.tfmc_dungeons:golem_head_normal, name: "Ice Golem Mounted Head"}
+    - {boss: garrison_captain, difficulty: normal, first: true, item: ia.tfmc_dungeons:garrison_captain_banner_normal, name: "Garrison Captain Banner"}
+    - {boss: garrison_captain, difficulty: normal, chance: 0.03, guarantee: 25, item: ia.tfmc_dungeons:garrison_captain_bust_normal, name: "Garrison Captain Bust"}
+    - {boss: garrison_captain, difficulty: normal, chance: 0.05, item: ia.tfmc_dungeons:garrison_captain_head_normal, name: "Garrison Captain Mounted Head"}
+    - {boss: garrison_captain, difficulty: hard, first: true, item: ia.tfmc_dungeons:garrison_captain_banner_hard, name: "Garrison Captain Banner (Hard)"}
+    - {boss: garrison_captain, difficulty: hard, chance: 0.04, guarantee: 20, item: ia.tfmc_dungeons:garrison_captain_bust_hard, name: "Garrison Captain Bust (Hard)"}
+    - {boss: garrison_captain, difficulty: hard, chance: 0.08, item: ia.tfmc_dungeons:garrison_captain_head_hard, name: "Garrison Captain Mounted Head (Hard)"}
+    - {boss: brood_mother, difficulty: hard, first: true, item: ia.tfmc_dungeons:brood_mother_banner_hard, name: "Brood Mother Banner (Hard)"}
+    - {boss: brood_mother, difficulty: hard, chance: 0.04, guarantee: 20, item: ia.tfmc_dungeons:brood_mother_bust_hard, name: "Brood Mother Bust (Hard)"}
+    - {boss: brood_mother, difficulty: hard, chance: 0.08, item: ia.tfmc_dungeons:brood_mother_head_hard, name: "Brood Mother Mounted Head (Hard)"}
+    - {boss: brood_mother, difficulty: nightmare, first: true, item: ia.tfmc_dungeons:brood_mother_banner_nightmare, name: "Brood Mother Banner (Nightmare)"}
+    - {boss: brood_mother, difficulty: nightmare, chance: 0.05, guarantee: 15, item: ia.tfmc_dungeons:brood_mother_bust_nightmare, name: "Brood Mother Bust (Nightmare)"}
+    - {boss: brood_mother, difficulty: nightmare, chance: 0.12, item: ia.tfmc_dungeons:brood_mother_head_nightmare, name: "Brood Mother Mounted Head (Nightmare)"}
+    - {boss: executioner, difficulty: nightmare, first: true, item: ia.tfmc_dungeons:executioner_banner_nightmare, name: "Executioner Banner (Nightmare)"}
+    - {boss: executioner, difficulty: nightmare, chance: 0.05, guarantee: 15, item: ia.tfmc_dungeons:executioner_bust_nightmare, name: "Executioner Bust (Nightmare)"}
+    - {boss: executioner, difficulty: nightmare, chance: 0.12, item: ia.tfmc_dungeons:executioner_head_nightmare, name: "Executioner Mounted Head (Nightmare)"}
+    - {boss: frost_mage, difficulty: nightmare, first: true, item: ia.tfmc_dungeons:frost_mage_banner_nightmare, name: "Frost Mage Banner (Nightmare)"}
+    - {boss: frost_mage, difficulty: nightmare, chance: 0.05, guarantee: 15, item: ia.tfmc_dungeons:frost_mage_bust_nightmare, name: "Frost Mage Bust (Nightmare)"}
+    - {boss: frost_mage, difficulty: nightmare, chance: 0.12, item: ia.tfmc_dungeons:frost_mage_head_nightmare, name: "Frost Mage Mounted Head (Nightmare)"}
+    - {boss: vaaramereios, difficulty: mythic, first: true, item: ia.tfmc_dungeons:vaaramereios_banner_mythic, name: "Banner of the North Angarroth Garrison Army (Mythic)"}
+    - {boss: vaaramereios, difficulty: mythic, chance: 0.08, guarantee: 10, item: ia.tfmc_dungeons:vaaramereios_bust_mythic, name: "General Vaaramereios Bust (Mythic)"}
+    - {boss: vaaramereios, difficulty: mythic, chance: 0.2, item: ia.tfmc_dungeons:vaaramereios_head_mythic, name: "General Vaaramereios Mounted Head (Mythic)"}
   skins:
     - {recipe: delve_seithr, difficulty: mythic, chance: 0.1, permission: armourshop.dungeon.seithr_mythic, name: "Seithr Mythic"}
     - {recipe: dungeon_seithr, difficulty: mythic, chance: 0.1, permission: armourshop.dungeon.seithr_mythic, name: "Seithr Mythic"}

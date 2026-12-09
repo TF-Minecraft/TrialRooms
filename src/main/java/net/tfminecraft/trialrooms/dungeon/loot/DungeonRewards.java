@@ -66,7 +66,7 @@ public final class DungeonRewards implements RunRewards, LockerExtras {
     }
 
     /**
-     * Cosmetics: the boss may drop a trophy (it waits in the locker, like spoils, and is the
+     * Cosmetics: the boss drops trophies (they wait in the locker, like spoils, and are the
      * player's outside), and the vault may unlock a wardrobe skin the player doesn't have. Both roll
      * only on runs that still roll items this week, so they follow the weekly limit like gear.
      */
@@ -84,12 +84,7 @@ public final class DungeonRewards implements RunRewards, LockerExtras {
             return; // (this player's characters together have had this week's cosmetic runs here)
         }
         if (moment == Moment.BOSS) {
-            for (Cosmetics.Trophy t : c.trophies(recipe, difficulty, boss)) {
-                if (rng.nextDouble() < t.chance()) {
-                    trophy(p, l, t, party);
-                    return;
-                }
-            }
+            trophies(p, l, c.trophies(recipe, difficulty, boss), party);
             return;
         }
         for (Cosmetics.Skin s : c.skins(recipe, difficulty)) {
@@ -107,7 +102,69 @@ public final class DungeonRewards implements RunRewards, LockerExtras {
         }
     }
 
-    private void trophy(Player p, Locker l, Cosmetics.Trophy t, List<String> party) {
+    /**
+     * A boss's trophies for one player: each first-win trophy this character has not had yet, then at
+     * most one by chance, rolled in order (one with a guarantee is certain on its guarantee-th kill
+     * without it, and counts the kills it missed). Records and trophies are saved together. A trophy
+     * whose item is missing is not given and leaves its records as they were.
+     */
+    private void trophies(Player p, Locker l, List<Cosmetics.Trophy> ts, List<String> party) {
+        List<Cosmetics.Trophy> won = new java.util.ArrayList<>();
+        List<ItemStack> items = new java.util.ArrayList<>();
+        boolean counted = false;
+        for (Cosmetics.Trophy t : ts) {
+            if (t.first() && !l.firstTrophies().contains(t.item())) {
+                ItemStack it = trophyItem(t);
+                if (it != null) {
+                    l.firstTrophy(t.item());
+                    won.add(t);
+                    items.add(it);
+                }
+            }
+        }
+        for (Cosmetics.Trophy t : ts) {
+            if (t.first()) {
+                continue;
+            }
+            int misses = l.trophyMisses(t.item()) + 1;
+            if ((t.guarantee() > 0 && misses >= t.guarantee()) || rng.nextDouble() < t.chance()) {
+                ItemStack it = trophyItem(t);
+                if (it != null) {
+                    l.trophyMisses(t.item(), 0);
+                    won.add(t);
+                    items.add(it);
+                }
+                break;
+            }
+            if (t.guarantee() > 0) {
+                l.trophyMisses(t.item(), misses);
+                counted = true;
+            }
+        }
+        if (won.isEmpty()) {
+            if (counted && !lockers.saveLocker(p, l)) {
+                log.warning("[dungeons] a trophy's bad-luck count could not be saved for " + p.getName());
+            }
+            return;
+        }
+        String day = java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale.ENGLISH)
+                .format(Instant.ofEpochMilli(clock.getAsLong()).atZone(zone));
+        for (int i = 0; i < won.size(); i++) {
+            lockers.owe(l, dress(items.get(i), won.get(i).name(), List.of("Won on " + day, "By " + String.join(", ", party))));
+        }
+        if (!lockers.saveLocker(p, l)) {
+            p.sendMessage("§cYour trophy could not be saved yet. Tell staff.");
+            return;
+        }
+        for (Cosmetics.Trophy t : won) {
+            p.sendMessage(t.first() ? "§6✦ Your first win here earns a trophy: " + t.name() + "! §7It waits for you outside the dungeon."
+                    : "§6✦ A trophy: " + t.name() + "! §7It waits for you outside the dungeon.");
+        }
+        p.playSound(p.getLocation(), "minecraft:ui.toast.challenge_complete", 1f, 1.2f);
+    }
+
+    /** A trophy's item, or null (logged) when it doesn't exist. */
+    private ItemStack trophyItem(Cosmetics.Trophy t) {
         ItemStack it;
         try {
             it = loot.item(t.item());
@@ -116,17 +173,8 @@ public final class DungeonRewards implements RunRewards, LockerExtras {
         }
         if (it == null) {
             log.warning("[dungeons] trophy: no item " + t.item());
-            return;
         }
-        String day = java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale.ENGLISH)
-                .format(Instant.ofEpochMilli(clock.getAsLong()).atZone(zone));
-        lockers.owe(l, dress(it, t.name(), List.of("Won on " + day, "By " + String.join(", ", party))));
-        if (!lockers.saveLocker(p, l)) {
-            p.sendMessage("§cYour trophy could not be saved yet. Tell staff.");
-            return;
-        }
-        p.sendMessage("§6✦ A trophy: " + t.name() + "! §7It waits for you outside the dungeon.");
-        p.playSound(p.getLocation(), "minecraft:ui.toast.challenge_complete", 1f, 1.2f);
+        return it;
     }
 
     /** One of an item, named and with lore lines (a trophy). */

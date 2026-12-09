@@ -447,6 +447,54 @@ public class RewardsTest {
   }
 
   @Test
+  void aFirstWinTrophyComesOnceAndAGuaranteeEndsBadLuck() {
+    Cosmetics c = new Cosmetics("", List.of(new Cosmetics.Trophy("", "hard", "golem", 1, "v.banner", "Golem Banner", true, 0),
+        new Cosmetics.Trophy("", "hard", "golem", 0.05, "v.bust", "Golem Bust", false, 3),
+        new Cosmetics.Trophy("", "hard", "golem", 0.2, "v.head", "Golem Head")), List.of());
+    ItemStack skull = stackable("Skull", 64);
+    when(loot.item(any())).thenReturn(skull);
+    java.util.logging.Logger log = mock(java.util.logging.Logger.class);
+    // every roll misses (0.9) but the last, which hits the head (0.1)
+    DungeonRewards r = new DungeonRewards(loot, lockers, () -> rules, doubles(0.9, 0.9, 0.9, 0.9, 0.9, 0.1), now::get,
+        ZoneId.of("UTC"), () -> null, log).cosmetics(() -> c, cmd -> true);
+    when(ann.getName()).thenReturn("Ann");
+    locker.lastRun(run.toString(), true);
+    r.feat(ann, "d", "hard", "golem", Moment.BOSS, run, List.of("Ann")); // kill 1: the banner; bust and head miss
+    verify(ann).sendMessage("§6✦ Your first win here earns a trophy: Golem Banner! §7It waits for you outside the dungeon.");
+    assertEquals(java.util.Set.of("v.banner"), locker.firstTrophies());
+    assertEquals(1, locker.trophyMisses("v.bust"));
+    r.feat(ann, "d", "hard", "golem", Moment.BOSS, run, List.of("Ann")); // kill 2: nothing, but the miss is saved
+    verify(lockers, times(1)).owe(eq(locker), any());
+    verify(lockers, times(2)).saveLocker(ann, locker);
+    assertEquals(2, locker.trophyMisses("v.bust"));
+    r.feat(ann, "d", "hard", "golem", Moment.BOSS, run, List.of("Ann")); // kill 3: the bust is certain
+    verify(ann).sendMessage("§6✦ A trophy: Golem Bust! §7It waits for you outside the dungeon.");
+    assertEquals(0, locker.trophyMisses("v.bust"), "the count starts again");
+    r.feat(ann, "d", "hard", "golem", Moment.BOSS, run, List.of("Ann")); // kill 4: bust misses (0.9), head hits (0.1)
+    verify(ann).sendMessage("§6✦ A trophy: Golem Head! §7It waits for you outside the dungeon.");
+    assertEquals(1, locker.trophyMisses("v.bust"));
+    verify(lockers, times(3)).owe(eq(locker), any());
+    // a first-win trophy whose item is missing is not recorded, so a later win gives it
+    Locker other = new Locker();
+    other.lastRun(run.toString(), true);
+    when(lockers.locker(ann)).thenReturn(other);
+    when(loot.item("v.banner")).thenReturn(null);
+    when(lockers.saveLocker(ann, other)).thenReturn(false);
+    new DungeonRewards(loot, lockers, () -> rules, doubles(0.9), now::get, ZoneId.of("UTC"), () -> null, log)
+        .cosmetics(() -> c, cmd -> true).feat(ann, "d", "hard", "golem", Moment.BOSS, run, List.of("Ann"));
+    assertEquals(java.util.Set.of(), other.firstTrophies());
+    verify(log).warning("[dungeons] trophy: no item v.banner");
+    verify(log).warning("[dungeons] a trophy's bad-luck count could not be saved for Ann");
+    // a certain bust whose item is missing: nothing, and its count stays
+    other.trophyMisses("v.bust", 2);
+    when(loot.item("v.bust")).thenReturn(null);
+    new DungeonRewards(loot, lockers, () -> rules, doubles(0.9), now::get, ZoneId.of("UTC"), () -> null, log)
+        .cosmetics(() -> c, cmd -> true).feat(ann, "d", "hard", "golem", Moment.BOSS, run, List.of("Ann"));
+    assertEquals(2, other.trophyMisses("v.bust"));
+    verify(lockers, never()).owe(eq(other), any());
+  }
+
+  @Test
   void anAccountsCharactersShareTheirCosmeticRuns(@org.junit.jupiter.api.io.TempDir java.nio.file.Path temp) {
     Cosmetics c = new Cosmetics("", List.of(new Cosmetics.Trophy("d", "hard", "", 1, "v.skull", "Trophy")), List.of());
     ItemStack skull = stackable("Skull", 64);

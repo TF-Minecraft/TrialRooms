@@ -127,9 +127,9 @@ class DungeonModuleTest {
     assertEquals(6, m.recipes().get("warband_seithr").rules().minPlayers());
     assertEquals(10, m.recipes().get("warband_seithr").rules().healthCap());
     assertEquals(5, m.recipes().get("warband_seithr").rules().maxDepth());
-    assertEquals(1, m.cosmetics().trophies("warband_seithr", "mythic", "vaaramereios").size(),
+    assertEquals(3, m.cosmetics().trophies("warband_seithr", "mythic", "vaaramereios").size(),
         "the bigger parties have trophies too");
-    assertEquals(1, m.cosmetics().trophies("delve_seithr", "nightmare", "executioner").size(),
+    assertEquals(3, m.cosmetics().trophies("delve_seithr", "nightmare", "executioner").size(),
         "every boss has its own trophy");
     assertEquals(1, m.cosmetics().skins("dungeon_seithr", "hard").size());
     assertSame(world, m.world());
@@ -139,7 +139,7 @@ class DungeonModuleTest {
     assertSame(m.lootKit().worth(), m.worth());
     assertNotNull(m.rewardRules(), "and its rewards");
     assertEquals(18.9, m.spoils().perHour().get("m.materials.ignitium"), "and its spoils");
-    assertEquals(8, m.cosmetics().trophies().size(), "and its cosmetics");
+    assertEquals(24, m.cosmetics().trophies().size(), "and its cosmetics");
     assertEquals(5, m.affixes().pool().size(), "and the weekly affixes from settings.yml");
     assertEquals(List.of(0.4, 0.35, 0.3, 0.25), m.combat().openBonus(), "and the combat section");
     assertEquals(List.of("Silenced", "Frozen", "Stun_Aura"), m.combat().interruptAuras());

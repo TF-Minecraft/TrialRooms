@@ -55,6 +55,10 @@ public final class Locker {
     private boolean lastRunRewarded;
     /** The difficulties this character has won, by dungeon recipe. */
     private final Map<String, java.util.Set<String>> cleared = new LinkedHashMap<>();
+    /** The first-win trophies this character has had, by trophy item (each comes once). */
+    private final java.util.Set<String> firstTrophies = new java.util.LinkedHashSet<>();
+    /** Boss kills since a trophy with a guarantee last dropped, by trophy item (its bad-luck count). */
+    private final Map<String, Integer> trophyMisses = new LinkedHashMap<>();
     /** Dungeon supplies owned, by supply id (none in a run: what a run took comes back after it). */
     private final Map<String, Integer> supplies = new LinkedHashMap<>();
     /** How many of each owned supply go into the pouch for the next run. */
@@ -265,6 +269,36 @@ public final class Locker {
         var set = cleared.get(recipe);
         if (set != null && set.remove(difficulty) && set.isEmpty()) {
             cleared.remove(recipe);
+        }
+    }
+
+    // ---- trophies
+
+    /** The first-win trophies already had, by trophy item. */
+    public java.util.Set<String> firstTrophies() {
+        return Collections.unmodifiableSet(firstTrophies);
+    }
+
+    /** Records a first-win trophy; true when this character had not had it yet. */
+    public boolean firstTrophy(String item) {
+        return firstTrophies.add(item);
+    }
+
+    /** Kills since the trophy last dropped (its bad-luck count), by trophy item. */
+    public Map<String, Integer> trophyMisses() {
+        return Collections.unmodifiableMap(trophyMisses);
+    }
+
+    public int trophyMisses(String item) {
+        return trophyMisses.getOrDefault(item, 0);
+    }
+
+    /** Sets a trophy's bad-luck count (0 forgets it). */
+    public void trophyMisses(String item, int misses) {
+        if (misses <= 0) {
+            trophyMisses.remove(item);
+        } else {
+            trophyMisses.put(item, misses);
         }
     }
 

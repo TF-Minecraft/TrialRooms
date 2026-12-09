@@ -34,14 +34,16 @@ public class CosmeticsTest {
   @Test
   void theShippedCosmeticsLoad() {
     Cosmetics c = shipped();
-    assertEquals(1, c.trophies("delve_seithr", "normal", "ice_golem").size());
+    assertEquals(List.of(true, false, false), c.trophies("delve_seithr", "normal", "ice_golem").stream()
+        .map(Cosmetics.Trophy::first).toList(), "the banner for the first win, then the bust and the head");
+    assertEquals(25, c.trophies("delve_seithr", "normal", "ice_golem").get(1).guarantee());
     assertEquals("ia.tfmc_dungeons:garrison_captain_head_normal",
-        c.trophies("delve_seithr", "normal", "garrison_captain").getFirst().item(), "the Captain drops his own");
+        c.trophies("delve_seithr", "normal", "garrison_captain").get(2).item(), "the Captain drops his own");
     assertEquals("vaaramereios", c.trophies("warband_seithr", "mythic", "vaaramereios").getFirst().boss());
     assertEquals(List.of(), c.trophies("delve_seithr", "mythic", "ice_golem"), "the trophy is the boss's own");
     assertEquals(2, c.skins("delve_seithr", "nightmare").size());
     assertEquals(List.of(), c.skins("delve_seithr", "normal"), "no skins on Normal");
-    assertEquals(2, c.trophies("other", "normal", null).size(), "a boss trophy drops in any dungeon");
+    assertEquals(6, c.trophies("other", "normal", null).size(), "a boss trophy drops in any dungeon");
     assertEquals(List.of(), c.skins("other", "hard"));
     assertTrue(c.unlockCommand().contains("{player}"));
   }
@@ -56,6 +58,8 @@ public class CosmeticsTest {
         "cosmetics: {trophies: [{boss: b, item: i, name: n}]}",
         "cosmetics: {trophies: [{recipe: d, item: i, name: n}]}",
         "cosmetics: {trophies: [{recipe: d, chance: 2, item: i, name: n}]}",
+        "cosmetics: {trophies: [{boss: b, chance: 0.1, guarantee: -1, item: i, name: n}]}",
+        "cosmetics: {trophies: [{boss: b, first: true, guarantee: 5, item: i, name: n}]}",
         "cosmetics: {skins: [{recipe: d, chance: 0.1, permission: p, name: n}]}",
         "cosmetics: {unlock-command: 'lp {player}', skins: [{recipe: d, chance: 0.1, permission: p, name: n}]}",
         "cosmetics: {skins: [{recipe: ' ', chance: 0.1, permission: p, name: n}]}",
@@ -79,6 +83,12 @@ public class CosmeticsTest {
         "the dungeon-limited one stays in its dungeon");
     assertEquals(List.of(), c.trophies("d", "", "c"), "another boss");
     assertThrows(IllegalArgumentException.class, () -> new Cosmetics.Trophy("", "", "b", 3, "i", "n"));
+    ok.loadFromString("cosmetics: {trophies: [{boss: b, first: true, item: i, name: n},"
+        + " {boss: b, chance: 0.05, guarantee: 20, item: j, name: m}, {boss: b, first: false, chance: 0.1, item: k, name: o}]}");
+    c = Cosmetics.load(ok, problems);
+    assertEquals(new Cosmetics.Trophy("", "", "b", 1, "i", "n", true, 0), c.trophies().get(0), "a first-win trophy needs no chance");
+    assertEquals(20, c.trophies().get(1).guarantee());
+    assertEquals(new Cosmetics.Trophy("", "", "b", 0.1, "k", "o"), c.trophies().get(2));
   }
 
   @Test

@@ -163,6 +163,9 @@ public final class LockerStore {
         y.set("last-run", l.lastRun());
         y.set("last-run-rewarded", l.lastRunRewarded());
         l.cleared().forEach((recipe, ds) -> y.set("cleared." + recipe, List.copyOf(ds)));
+        y.set("first-trophies", List.copyOf(l.firstTrophies()));
+        // (trophy items hold dots, a YAML path separator, so the counts are "item=count" lines)
+        y.set("trophy-misses", l.trophyMisses().entrySet().stream().map(e -> e.getKey() + "=" + e.getValue()).toList());
         y.createSection("supplies", l.supplies());
         y.createSection("packed", l.packed());
         y.createSection("supplies-out", l.out());
@@ -217,6 +220,17 @@ public final class LockerStore {
         l.lastRun(y.getString("last-run", ""), y.getBoolean("last-run-rewarded"));
         ConfigurationSection won = section(y, "cleared");
         won.getKeys(false).forEach(r -> won.getStringList(r).forEach(d -> l.clear(r, d)));
+        y.getStringList("first-trophies").forEach(l::firstTrophy);
+        for (String line : y.getStringList("trophy-misses")) {
+            int at = line.lastIndexOf('=');
+            if (at > 0) {
+                try {
+                    l.trophyMisses(line.substring(0, at), Integer.parseInt(line.substring(at + 1).trim()));
+                } catch (NumberFormatException e) {
+                    // (a hand-edited count that is not a number counts as none)
+                }
+            }
+        }
         ConfigurationSection owned = section(y, "supplies");
         owned.getKeys(false).forEach(k -> l.supplies(k, owned.getInt(k)));
         ConfigurationSection pack = section(y, "packed");

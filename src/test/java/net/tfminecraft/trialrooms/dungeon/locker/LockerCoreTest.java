@@ -105,6 +105,11 @@ class LockerCoreTest {
     l.unclear("delve", "extra");
     assertFalse(l.cleared().containsKey("cave"), "an undone only win leaves no entry");
     assertEquals(java.util.Set.of("normal", "hard"), l.cleared("delve"));
+    assertTrue(l.firstTrophy("ia.tfmc_dungeons:golem_banner_normal"));
+    assertFalse(l.firstTrophy("ia.tfmc_dungeons:golem_banner_normal"), "a first-win trophy comes once");
+    l.trophyMisses("ia.tfmc_dungeons:golem_bust_normal", 4);
+    l.trophyMisses("ia.tfmc_dungeons:golem_bust_hard", 2);
+    l.trophyMisses("ia.tfmc_dungeons:golem_bust_hard", 0);
     assertTrue(store.write(who, "c1", l));
     back = store.read(who, "c1");
     assertEquals(7, back.marks());
@@ -119,6 +124,10 @@ class LockerCoreTest {
     assertEquals(java.util.Set.of("normal", "hard"), back.cleared("delve"));
     assertEquals(java.util.Set.of(), back.cleared("other"));
     assertEquals(1, back.cleared().size());
+    assertEquals(java.util.Set.of("ia.tfmc_dungeons:golem_banner_normal"), back.firstTrophies());
+    assertEquals(java.util.Map.of("ia.tfmc_dungeons:golem_bust_normal", 4), back.trophyMisses(),
+        "item ids keep their dots, and a count of 0 is forgotten");
+    assertEquals(0, back.trophyMisses("ia.tfmc_dungeons:golem_bust_hard"));
     back.marks(-5);
     back.pity(-1);
     assertEquals(0, back.marks(), "never below nothing");
@@ -196,6 +205,9 @@ class LockerCoreTest {
     Locker l = LockerStore.parse(LockerStore.MAGIC + " " + LockerStore.sha256(empty) + "\n" + empty);
     assertEquals(4, l.revision());
     assertEquals(-1, l.worn());
+    String counts = "trophy-misses: ['a.b:c=3', 'no count', '=2', 'a.b:d=x', 'a.b:e= 5']\n";
+    l = LockerStore.parse(LockerStore.MAGIC + " " + LockerStore.sha256(counts) + "\n" + counts);
+    assertEquals(java.util.Map.of("a.b:c", 3, "a.b:e", 5), l.trophyMisses(), "hand-edited lines that make no sense count as none");
     assertThrows(IllegalStateException.class, () -> LockerStore.digest("NO-SUCH-HASH", "x"));
   }
 

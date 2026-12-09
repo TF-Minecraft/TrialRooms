@@ -7,9 +7,10 @@ import java.util.Map;
 import org.bukkit.configuration.ConfigurationSection;
 
 /**
- * Cosmetic rewards that leave dungeons: trophies (placeable furniture, from the boss) and wardrobe
- * skins (ArmourShop looks for normal gear, unlocked at the vault). Both are rare, roll only on runs
- * that still roll items this week, and are set per dungeon and difficulty (trophies also per boss).
+ * Cosmetic rewards that leave dungeons: trophies (placeable furniture, from the boss: a first-win one,
+ * then rare ones by chance) and wardrobe skins (ArmourShop looks for normal gear, unlocked at the
+ * vault). Both roll only on runs that still roll items this week, and are set per dungeon and
+ * difficulty (trophies also per boss).
  *
  * @param unlockCommand the console command that unlocks a skin, with {player} and {permission}
  * @param trophies      the trophies bosses may drop
@@ -23,10 +24,21 @@ public record Cosmetics(String unlockCommand, List<Trophy> trophies, List<Skin> 
      * @param recipe     the dungeon it drops in, or blank for every dungeon
      * @param difficulty the difficulty it drops on, or blank for a dungeon without difficulties
      * @param boss       the kit boss it drops from, or blank for whichever boss the run fought
+     * @param first      given once, on the character's first win over that boss there (chance unused)
+     * @param guarantee  bad-luck protection: certain on this many kills without it (0 for none)
      */
-    public record Trophy(String recipe, String difficulty, String boss, double chance, String item, String name) {
+    public record Trophy(String recipe, String difficulty, String boss, double chance, String item, String name,
+            boolean first, int guarantee) {
         public Trophy {
             check(chance, recipe.isEmpty() ? boss : recipe);
+            if (guarantee < 0 || (first && guarantee > 0)) {
+                throw new IllegalArgumentException(item + ": a guarantee of 0 or more, and none on a first-win trophy");
+            }
+        }
+
+        /** A trophy that drops by chance alone. */
+        public Trophy(String recipe, String difficulty, String boss, double chance, String item, String name) {
+            this(recipe, difficulty, boss, chance, item, name, false, 0);
         }
     }
 
@@ -89,8 +101,10 @@ public record Cosmetics(String unlockCommand, List<Trophy> trophies, List<Skin> 
                 if (recipe.isEmpty() && boss.isEmpty()) {
                     throw new IllegalArgumentException("a trophy without recipe or boss");
                 }
-                trophies.add(new Trophy(recipe, optional(m, "difficulty"), boss, number(m, "chance"), text(m, "item"),
-                        text(m, "name")));
+                boolean first = Boolean.TRUE.equals(m.get("first"));
+                int guarantee = m.get("guarantee") instanceof Number g ? g.intValue() : 0;
+                trophies.add(new Trophy(recipe, optional(m, "difficulty"), boss, first ? 1 : number(m, "chance"),
+                        text(m, "item"), text(m, "name"), first, guarantee));
             }
             List<Skin> skins = new ArrayList<>();
             for (Map<?, ?> m : s.getMapList("skins")) {
