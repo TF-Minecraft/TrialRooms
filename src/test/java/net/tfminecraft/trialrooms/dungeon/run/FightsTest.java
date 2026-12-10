@@ -600,6 +600,48 @@ class FightsTest {
   }
 
   @Test
+  void enemiesNoticeTheWholeRoomMoveFasterHigherUpAndHuntTheNearestPlayer() {
+    AttributeInstance range = mock(AttributeInstance.class);
+    when(range.getBaseValue()).thenReturn(28.0);
+    AttributeInstance far = mock(AttributeInstance.class);
+    when(far.getBaseValue()).thenReturn(64.0);
+    AttributeInstance speed = mock(AttributeInstance.class);
+    List<org.bukkit.entity.Mob> made = new ArrayList<>();
+    doAnswer(i -> {
+      org.bukkit.entity.Mob m = living(org.bukkit.entity.Mob.class, i.getArgument(1), "Hound");
+      int k = made.size() % 3; // its own range, a longer one, or no such attributes
+      when(m.getAttribute(Attribute.FOLLOW_RANGE)).thenReturn(k == 0 ? range : k == 1 ? far : null);
+      when(m.getAttribute(Attribute.MOVEMENT_SPEED)).thenReturn(k == 2 ? null : speed);
+      made.add(m);
+      return m;
+    }).when(mobs).spawn(anyString(), any(), anyInt());
+    rules = new RunRules(1, 3, "", 1, 1, 0.5, 2, "warden");
+    PlayerMock a = player("Ann");
+    enter(a, room(RoomType.COMBAT));
+    assertTrue(made.size() >= 3, "enough enemies to see each kind: " + made.size());
+    verify(range, atLeastOnce()).setBaseValue(Fights.FOLLOW);
+    verify(far, never()).setBaseValue(anyDouble());
+    verify(speed, atLeastOnce()).addTransientModifier(any());
+    verify(made.getFirst()).setTarget(a);
+    // spots near a player are passed over; with none free, the point itself
+    assertFalse(Fights.clearOf(List.of(a), a.getLocation().getX() + 1, a.getLocation().getZ()));
+    assertTrue(Fights.clearOf(List.of(a), a.getLocation().getX() + 10, a.getLocation().getZ()));
+  }
+
+  @Test
+  void onTheFirstTierEnemiesKeepTheirPace() {
+    AttributeInstance speed = mock(AttributeInstance.class);
+    doAnswer(i -> {
+      org.bukkit.entity.Mob m = living(org.bukkit.entity.Mob.class, i.getArgument(1), "Hound");
+      when(m.getAttribute(Attribute.MOVEMENT_SPEED)).thenReturn(speed);
+      return m;
+    }).when(mobs).spawn(anyString(), any(), anyInt());
+    PlayerMock a = player("Ann");
+    enter(a, room(RoomType.COMBAT));
+    verify(speed, never()).addTransientModifier(any());
+  }
+
+  @Test
   void aBossFightsInPhasesWithTelegraphs() {
     PlayerMock a = player("Ann");
     int boss = room(RoomType.BOSS);

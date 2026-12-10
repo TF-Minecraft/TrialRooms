@@ -120,6 +120,11 @@ final class Fights {
     private final LongSupplier clock;
     private final NamespacedKey scaleKey;
     private final NamespacedKey rootKey;
+    private final NamespacedKey paceKey;
+    /** How far a dungeon enemy notices players: the largest rooms, no further (pathfinding costs grow with it). */
+    static final double FOLLOW = 48;
+    /** How much faster enemies move for each tier above the first. */
+    static final double PACE_PER_TIER = 0.05;
     private BukkitTask telegraphTask;
 
     Fights(RunManager runs, JavaPlugin plugin, Ports.Mobs mobs, Ports.Fx fx, LongSupplier clock) {
@@ -130,6 +135,7 @@ final class Fights {
         this.clock = clock;
         this.scaleKey = new NamespacedKey(plugin, "dungeon_scale");
         this.rootKey = new NamespacedKey(plugin, "dungeon_root");
+        this.paceKey = new NamespacedKey(plugin, "dungeon_pace");
     }
 
     // ------------------------------------------------------------------ health
@@ -339,8 +345,7 @@ final class Fights {
         }
         int n = 0;
         for (Director.Spawn s : Director.adds(ar.kit.fights().atTier(ar.rules.tier()), budget * ar.enemyFactor, tags, enc.rng)) {
-            double[] p = points.get(n % points.size());
-            Location at = new Location(runs.world(), p[0], p[1], p[2]);
+            Location at = near(ar, room, points.get(enc.rng.nextInt(points.size())), enc.rng);
             Entity mob = spawn(ar, enc, s.entry().mob(), at);
             if (mob == null) {
                 continue;
@@ -368,7 +373,7 @@ final class Fights {
         List<double[]> points = points(ar, enc.room);
         int n = 0;
         for (Director.Spawn s : enc.plan.waves().get(w)) {
-            Location at = spawnPoint(ar, enc.room, points, s);
+            Location at = near(ar, enc.room, s.marker() >= 0 ? points.get(s.marker()) : ar.geo.centre(enc.room), enc.rng);
             Entity mob = spawn(ar, enc, s.entry().mob(), at);
             if (mob == null) {
                 continue;
@@ -415,27 +420,35 @@ final class Fights {
         ar.extras.remove(mob);
         enc.settling.put(mob, clock.getAsLong());
         runs.register(ar, mob, new double[] { at.getX(), at.getY(), at.getZ() });
+        if (mob instanceof org.bukkit.entity.Mob m) {
+            hunt(ar, enc, m);
+        }
         return mob;
     }
 
     /**
-     * Where an enemy appears: its marker, or for the second and later enemy on a marker a free
-     * spot around it (floor below, room to stand, still inside the room), else the marker itself.
+     * Where an enemy appears: a random free spot around its point (floor below, room to stand, still
+     * inside the room, not on top of a player), so groups don't stand in the same places each time;
+     * else the point itself.
      */
-    private Location spawnPoint(ActiveRun ar, int room, List<double[]> points, Director.Spawn s) {
+    private Location near(ActiveRun ar, int room, double[] base, Random rng) {
         World w = runs.world();
-        double[] base = s.marker() >= 0 ? points.get(s.marker()) : ar.geo.centre(room);
-        if (s.reuse() > 0) {
-            for (int k = 0; k < 8; k++) {
-                double angle = (s.reuse() * 3 + k) * Math.PI / 4;
-                double x = base[0] + Math.cos(angle) * 1.5;
-                double z = base[2] + Math.sin(angle) * 1.5;
-                if (standable(w, x, base[1], z)) {
-                    return new Location(w, x, base[1], z);
-                }
+        List<Player> here = inRoom(ar, room);
+        for (int k = 0; k < 8; k++) {
+            double angle = rng.nextDouble() * 2 * Math.PI;
+            double r = 1.5 + rng.nextDouble() * 3;
+            double x = base[0] + Math.cos(angle) * r;
+            double z = base[2] + Math.sin(angle) * r;
+            if (ar.geo.roomAt(x, z) == room && standable(w, x, base[1], z) && clearOf(here, x, z)) {
+                return new Location(w, x, base[1], z);
             }
         }
         return new Location(w, base[0], base[1], base[2]);
+    }
+
+    /** Whether a spot is at least 4 blocks from every player. */
+    static boolean clearOf(List<Player> players, double x, double z) {
+        return players.stream().noneMatch(p -> Math.hypot(p.getLocation().getX() - x, p.getLocation().getZ() - z) < 4);
     }
 
     private static boolean standable(World w, double x, double y, double z) {
@@ -444,6 +457,27 @@ final class Fights {
         int bz = (int) Math.floor(z);
         Block feet = w.getBlockAt(bx, by, bz);
         return feet.isPassable() && w.getBlockAt(bx, by + 1, bz).isPassable() && !w.getBlockAt(bx, by - 1, bz).isPassable();
+    }
+
+    /**
+     * An enemy notices the whole room (big rooms were past its own range), moves faster on harder
+     * tiers, and starts on the nearest player.
+     */
+    private void hunt(ActiveRun ar, Encounter enc, org.bukkit.entity.Mob m) {
+        AttributeInstance range = m.getAttribute(Attribute.FOLLOW_RANGE);
+        if (range != null && range.getBaseValue() < FOLLOW) {
+            range.setBaseValue(FOLLOW);
+        }
+        AttributeInstance speed = m.getAttribute(Attribute.MOVEMENT_SPEED);
+        if (speed != null && ar.rules.tier() > 1) {
+            speed.removeModifier(paceKey);
+            speed.addTransientModifier(new AttributeModifier(paceKey, PACE_PER_TIER * (ar.rules.tier() - 1),
+                    AttributeModifier.Operation.MULTIPLY_SCALAR_1));
+        }
+        Location at = m.getLocation();
+        inRoom(ar, enc.room).stream()
+                .min(java.util.Comparator.comparingDouble(p -> p.getLocation().distanceSquared(at)))
+                .ifPresent(m::setTarget);
     }
 
     /** Spawns a boss at its room's boss marker (or the room's centre); false when its mob can't be had. */
@@ -483,7 +517,8 @@ final class Fights {
         List<double[]> points = ar.geo.markers(enc.room, "spawn");
         List<String> tags = ar.geo.markerTags(enc.room, "spawn");
         for (Director.Spawn s : Director.adds(ar.kit.fights().atTier(ar.rules.tier()), budget * ar.enemyFactor, tags, enc.rng)) {
-            Entity mob = spawn(ar, enc, s.entry().mob(), spawnPoint(ar, enc.room, points, s));
+            Entity mob = spawn(ar, enc, s.entry().mob(),
+                    near(ar, enc.room, s.marker() >= 0 ? points.get(s.marker()) : ar.geo.centre(enc.room), enc.rng));
             if (mob != null) {
                 enc.adds.add(mob);
                 scale(mob, health(ar, ar.healthFactor));
