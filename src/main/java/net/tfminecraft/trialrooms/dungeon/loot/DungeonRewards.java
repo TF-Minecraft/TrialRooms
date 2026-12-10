@@ -542,8 +542,38 @@ public final class DungeonRewards implements RunRewards, LockerExtras {
         }
         Map<String, Integer> prices = new LinkedHashMap<>(r.prices());
         return loot.usable(p).stream()
-                .map(b -> new Offer(b.id(), b.name().replace("%material%", "").trim().replaceAll("\\s+", " "), prices))
+                .map(b -> new Offer(b.id(), b.name().replace("%material%", "").trim().replaceAll("\\s+", " "), prices,
+                        icon(b)))
                 .toList();
+    }
+
+    /** What a shop item shows as: a plain item of its kind. */
+    static org.bukkit.Material icon(LootKit.Base b) {
+        return switch (b.slot()) {
+            case HELMET -> org.bukkit.Material.IRON_HELMET;
+            case CHESTPLATE -> org.bukkit.Material.IRON_CHESTPLATE;
+            case LEGGINGS -> org.bukkit.Material.IRON_LEGGINGS;
+            case BOOTS -> org.bukkit.Material.IRON_BOOTS;
+            case OFF_HAND -> org.bukkit.Material.SHIELD;
+            case RING -> org.bukkit.Material.GOLD_NUGGET;
+            case AMULET -> org.bukkit.Material.HEART_OF_THE_SEA;
+            case ARTIFACT -> org.bukkit.Material.ECHO_SHARD;
+            case WEAPON -> b.weapon() == null ? org.bukkit.Material.IRON_SWORD
+                    : b.weapon().startsWith(GunLoot.PREFIX) ? org.bukkit.Material.CROSSBOW : org.bukkit.Material.BLAZE_ROD;
+        };
+    }
+
+    private java.util.function.Supplier<ItemStack> markLook = () -> null;
+
+    /** What dungeon marks look like on the locker's screens. */
+    public DungeonRewards markLook(java.util.function.Supplier<ItemStack> look) {
+        markLook = look;
+        return this;
+    }
+
+    @Override
+    public ItemStack markLook() {
+        return markLook.get();
     }
 
     @Override

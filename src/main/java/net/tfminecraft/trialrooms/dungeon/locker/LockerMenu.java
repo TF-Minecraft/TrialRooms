@@ -146,7 +146,7 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
             return;
         }
         if (extras != null) {
-            inventory.setItem(SHOP, button(Material.EMERALD, "Mark shop", false, "Dungeon marks: " + l.marks(),
+            inventory.setItem(SHOP, button(markIcon(), "Mark shop", false, "Dungeon marks: " + l.marks(),
                     "Buy a dungeon item of your choice."));
         }
         for (int i = 0; i < Locker.LOADOUTS; i++) {
@@ -198,7 +198,7 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
     private void renderShop(Locker l) {
         offers = extras.offers(player);
         inventory.setItem(BACK, button(Material.ARROW, "Back to the locker", false));
-        inventory.setItem(4, button(Material.EMERALD, "Dungeon marks: " + l.marks(), false,
+        inventory.setItem(4, button(markIcon(), "Dungeon marks: " + l.marks(), false,
                 "Click an item to buy it at the first rarity, shift-click for the second."));
         int fit = Math.min(offers.size(), 54 - OFFERS);
         for (int i = 0; i < fit; i++) {
@@ -210,7 +210,7 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
                 lines.add((r == 0 ? "Click: " : "Shift-click: ") + rarities.get(r) + " for " + o.prices().get(rarities.get(r))
                         + " marks");
             }
-            inventory.setItem(OFFERS + i, button(Material.PAPER, o.name(), false, lines.toArray(String[]::new)));
+            inventory.setItem(OFFERS + i, button(o.icon(), o.name(), false, lines.toArray(String[]::new)));
         }
     }
 
@@ -243,7 +243,7 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
         inventory.setItem(OTHER_GUN, service.show(l, trading));
         for (int i = 0; i < parts.size(); i++) {
             LockerExtras.Part p = parts.get(i);
-            inventory.setItem(PARTS + i, button(Material.PAPER, "Trade parts: " + p.slot(), false, "Left gun: " + p.own(),
+            inventory.setItem(PARTS + i, button(Material.CROSSBOW, "Trade parts: " + p.slot(), false, "Left gun: " + p.own(),
                     "Right gun: " + p.other()));
         }
     }
@@ -257,8 +257,17 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
         }
     }
 
+    /** The mark's art, or an emerald without it. */
+    private ItemStack markIcon() {
+        ItemStack look = extras.markLook();
+        return look == null ? new ItemStack(Material.EMERALD) : look.clone();
+    }
+
     private static ItemStack button(Material type, String name, boolean glint, String... lore) {
-        ItemStack it = new ItemStack(type);
+        return button(new ItemStack(type), name, glint, lore);
+    }
+
+    private static ItemStack button(ItemStack it, String name, boolean glint, String... lore) {
         ItemMeta meta = it.getItemMeta();
         meta.displayName(Component.text(name, NamedTextColor.GOLD).decoration(TextDecoration.ITALIC, false));
         List<Component> lines = new ArrayList<>();

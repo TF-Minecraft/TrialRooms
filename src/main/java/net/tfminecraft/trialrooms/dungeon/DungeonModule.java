@@ -179,7 +179,8 @@ public final class DungeonModule {
                     System::currentTimeMillis, java.time.ZoneId.systemDefault(), this::spoils, plugin.getLogger())
                     .cosmetics(this::cosmetics, net.tfminecraft.trialrooms.dungeon.loot.Cosmetics::runOnConsole)
                     .accounts(new net.tfminecraft.trialrooms.dungeon.loot.AccountLimits(root.resolve("accounts.yml").toFile(),
-                            plugin.getLogger()));
+                            plugin.getLogger()))
+                    .markLook(this::markLook);
             runs.rewards(rewards);
             runs.wayOutLook(this::wayOut);
             runs.markLook(this::markLook);

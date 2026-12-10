@@ -242,7 +242,20 @@ public class RewardsTest {
     when(loot.usable(ann)).thenReturn(List.of(helm));
     DungeonRewards r = rewards(new Random(1));
     List<LockerExtras.Offer> offers = r.offers(ann);
-    assertEquals(List.of(new LockerExtras.Offer("heavy_helmet", "Heavy Helmet", Map.of("rare", 30, "epic", 80))), offers);
+    assertEquals(List.of(new LockerExtras.Offer("heavy_helmet", "Heavy Helmet", Map.of("rare", 30, "epic", 80),
+        org.bukkit.Material.IRON_HELMET)), offers);
+    assertNull(r.markLook(), "no mark art given");
+    org.bukkit.inventory.ItemStack mark = new org.bukkit.inventory.ItemStack(org.bukkit.Material.PAPER);
+    assertSame(mark, r.markLook(() -> mark).markLook());
+    java.util.Map<LootKit.Slot, org.bukkit.Material> icons = new java.util.EnumMap<>(LootKit.Slot.class);
+    for (LootKit.Slot slot : LootKit.Slot.values()) {
+      icons.put(slot, DungeonRewards.icon(new LootKit.Base("x", "X", slot, "r", null, null, Map.of(), List.of())));
+    }
+    assertEquals(9, java.util.Set.copyOf(icons.values()).size(), "every kind its own icon");
+    assertEquals(org.bukkit.Material.CROSSBOW, DungeonRewards.icon(new LootKit.Base("g", "G", LootKit.Slot.WEAPON, null, null,
+        null, Map.of(), List.of(), "gun.rifle", List.of(), 0)));
+    assertEquals(org.bukkit.Material.BLAZE_ROD, DungeonRewards.icon(new LootKit.Base("m", "M", LootKit.Slot.WEAPON, null, null,
+        null, Map.of(), List.of(), "magic.staff", List.of(), 0)));
     assertEquals("§cThat costs 30 marks; you have 0.", r.buy(ann, "heavy_helmet", "rare"));
     locker.marks(100);
     when(loot.roll(ann, 1, "rare", "heavy_helmet")).thenReturn(new DungeonLoot.Rolled(sword, null, "rare"));

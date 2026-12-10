@@ -8,8 +8,16 @@ import org.bukkit.entity.Player;
 /** What the locker screen offers beyond loadouts: the mark shop and socketing dungeon gems. */
 public interface LockerExtras {
 
-    /** An item a player can buy: its id, a name to show, and marks by rarity (in order). */
-    record Offer(String id, String name, Map<String, Integer> prices) {
+    /** An item a player can buy: its id, a name to show, marks by rarity (in order), and its icon. */
+    record Offer(String id, String name, Map<String, Integer> prices, org.bukkit.Material icon) {
+        public Offer(String id, String name, Map<String, Integer> prices) {
+            this(id, name, prices, org.bukkit.Material.PAPER);
+        }
+    }
+
+    /** What dungeon marks look like (an item with the mark's art), or null for an emerald. */
+    default org.bukkit.inventory.ItemStack markLook() {
+        return null;
     }
 
     /** The items the player's class can buy. */

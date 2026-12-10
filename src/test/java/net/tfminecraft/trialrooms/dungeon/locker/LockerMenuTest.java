@@ -232,6 +232,13 @@ class LockerMenuTest {
   /** Extras that record what was asked. */
   static final class FakeExtras implements LockerExtras {
     final java.util.List<String> asked = new java.util.ArrayList<>();
+    org.bukkit.inventory.ItemStack mark;
+
+    @Override
+    public org.bukkit.inventory.ItemStack markLook() {
+        return mark;
+    }
+
     java.util.List<Offer> offers = java.util.List.of(
         new Offer("heavy_helmet", "Heavy Helmet", new java.util.LinkedHashMap<>(java.util.Map.of("rare", 30))),
         new Offer("sword", "Sword", new java.util.LinkedHashMap<>(java.util.Map.of("rare", 30))));
@@ -279,8 +286,10 @@ class LockerMenuTest {
     LockerMenu m = new LockerMenu(lockers, ann, p -> true, extras);
     m.open();
     assertEquals(Material.EMERALD, m.getInventory().getItem(LockerMenu.SHOP).getType());
+    extras.mark = new org.bukkit.inventory.ItemStack(Material.PRISMARINE_CRYSTALS);
     m.click(LockerMenu.SHOP);
     assertTrue(m.shopping());
+    assertEquals(Material.PRISMARINE_CRYSTALS, m.getInventory().getItem(4).getType(), "the mark's art");
     assertEquals(Material.PAPER, m.getInventory().getItem(LockerMenu.OFFERS).getType());
     m.click(LockerMenu.OFFERS);
     m.click(LockerMenu.OFFERS, true);
