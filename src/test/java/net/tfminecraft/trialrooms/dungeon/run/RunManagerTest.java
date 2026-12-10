@@ -423,6 +423,28 @@ class RunManagerTest {
     runs.runs().forEach(r -> runs.end(r, false, null));
   }
 
+  static net.kyori.adventure.bossbar.BossBar clockOf(PlayerMock p) {
+    for (var b : p.activeBossBars()) {
+      if (net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(b.name()).startsWith("⌛")) {
+        return b;
+      }
+    }
+    return null;
+  }
+
+  @Test
+  void aRunWithoutBoardsShowsAPlainClock() {
+    PlayerMock a = player("Ann");
+    runs.useGate(a, gates.add(main.getBlockAt(10, 69, 10), "delve"));
+    ticks(1);
+    assertEquals(net.kyori.adventure.bossbar.BossBar.Color.WHITE, clockOf(a).color());
+    assertEquals(0f, clockOf(a).progress());
+    runs.runs().forEach(r -> runs.end(r, false, null));
+    now.addAndGet(1_000);
+    ticks(1);
+    assertNull(clockOf(a), "gone with the run");
+  }
+
   @Test
   void wonGateRunsGoOnTheLeaderboardsAndFeatsAreTold() {
     Records records = new Records(temp.resolve("records.yml").toFile(), Logger.getLogger("t"));
@@ -463,6 +485,16 @@ class RunManagerTest {
     runs.useGate(a, gates.add(main.getBlockAt(12, 69, 10), "delve"));
     assertTrue(runs.awaitingName(a));
     runs.nameParty(a, "Frost Wolves");
+    // the run's clock races the party's best and the record
+    ticks(1);
+    net.kyori.adventure.bossbar.BossBar clock = clockOf(a);
+    String shown = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(clock.name());
+    assertTrue(shown.startsWith("⌛ 0:0") && shown.endsWith("your best 1:05  ·  record 1:05"), shown);
+    assertEquals(net.kyori.adventure.bossbar.BossBar.Color.GREEN, clock.color());
+    now.addAndGet(66_000);
+    ticks(1);
+    assertEquals(net.kyori.adventure.bossbar.BossBar.Color.RED, clockOf(a).color(), "past the best");
+    now.addAndGet(-66_000);
     win(a, 70_000);
     assertTrue(nextMatching(a, "Frost Wolves's best stays 1:05."));
     // a name not used in time: asked again

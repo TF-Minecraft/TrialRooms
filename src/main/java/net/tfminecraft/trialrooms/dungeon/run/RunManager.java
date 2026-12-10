@@ -167,6 +167,9 @@ public final class RunManager {
         boolean ranked;
         /** The party's name on the leaderboards ("" for none). */
         String partyName = "";
+        /** The times the run's clock is held against: the board's record and the party's best (-1: none). */
+        long recordMs = -1;
+        long partyBestMs = -1;
         /** Who entered the run, by display name, for the leaderboards and trophies. */
         final Map<UUID, String> party = new LinkedHashMap<>();
         /** This week's affixes on this run, and their numbers. */
@@ -281,6 +284,7 @@ public final class RunManager {
             end(ar, true, true, "§cThe dungeon fades as the world shifts. Your key is returned.");
         }
         bars.hideOlder(Long.MAX_VALUE); // no tick will take them down any more
+        clocks.hideOlder(Long.MAX_VALUE);
         if (lockers != null) {
             lockers.flush();
         }
@@ -768,6 +772,7 @@ public final class RunManager {
             if (n == 0) {
                 end(ar, true, null);
             } else if (!lobby) {
+                pace(ar);
                 supplies.handOut(ar, online(ar).stream().filter(p -> isPlayingMember(ar, p)).toList());
             }
         });
@@ -865,6 +870,8 @@ public final class RunManager {
             }
             if (ar.run.state() == DungeonRun.State.COMPLETE) {
                 stepOut(ar);
+            } else if (ar.run.state() == DungeonRun.State.RUNNING && ar.lobbyRoom < 0) {
+                showClock(ar, now);
             }
             DungeonRun.State state = ar.run.state();
             if (state != DungeonRun.State.RUNNING && state != DungeonRun.State.ENDED
@@ -874,6 +881,37 @@ public final class RunManager {
         }
         supplies.prune(byPlayer::containsKey);
         bars.hideOlder(now);
+        clocks.hideOlder(now);
+    }
+
+    /** The run's clock at the top of the screen: its time, held against the party's best and the record. */
+    final Bars clocks = new Bars();
+
+    /** Looks up the times a run races, as its doors open. */
+    private void pace(ActiveRun ar) {
+        if (records != null) {
+            String d = ar.difficulty == null ? null : ar.difficulty.id();
+            Records.Clear best = records.best(ar.run.recipeId(), d);
+            ar.recordMs = best == null ? -1 : best.millis();
+            ar.partyBestMs = records.partyBest(ar.run.recipeId(), d, ar.partyName);
+        }
+    }
+
+    private void showClock(ActiveRun ar, long now) {
+        long took = now - ar.openedMs;
+        long against = ar.partyBestMs > 0 ? ar.partyBestMs : ar.recordMs;
+        StringBuilder text = new StringBuilder("⌛ ").append(Records.time(took));
+        if (ar.partyBestMs > 0) {
+            text.append("  ·  your best ").append(Records.time(ar.partyBestMs));
+        }
+        if (ar.recordMs > 0) {
+            text.append("  ·  record ").append(Records.time(ar.recordMs));
+        }
+        double progress = against > 0 ? (double) took / against : 0;
+        BossBar.Color color = against <= 0 ? BossBar.Color.WHITE : took <= against ? BossBar.Color.GREEN : BossBar.Color.RED;
+        for (Player p : online(ar)) {
+            clocks.show(p, text.toString(), progress, color, now);
+        }
     }
 
     private void step(ActiveRun ar, long now) {
@@ -1000,6 +1038,7 @@ public final class RunManager {
         setDoors(ar, ar.lobbyRoom, false, false);
         ar.lobbyRoom = -1;
         ar.openedMs = clock.getAsLong();
+        pace(ar);
         ar.ready.clear();
         for (Player p : online(ar)) {
             p.playSound(p.getLocation(), "minecraft:block.iron_door.open", 1f, 1f);
