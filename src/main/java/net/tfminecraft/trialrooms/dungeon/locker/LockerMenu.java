@@ -146,32 +146,37 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
             return;
         }
         if (extras != null) {
-            inventory.setItem(SHOP, button(markIcon(), "Mark shop", false, "Dungeon marks: " + l.marks(),
-                    "Buy a dungeon item of your choice."));
+            inventory.setItem(SHOP, button(markIcon(), "Mark shop", false, "§7Your marks: §b" + l.marks(),
+                    "§7Buy the dungeon item you want.", "", "§eClick to open"));
         }
         for (int i = 0; i < Locker.LOADOUTS; i++) {
             boolean worn = l.worn() == i;
             inventory.setItem(i, button(i == loadout ? Material.WRITABLE_BOOK : Material.BOOK,
-                    "Loadout " + (i + 1) + (worn ? " (worn)" : ""), i == loadout,
-                    l.loadout(i).size() + " item(s)"));
+                    "Loadout " + (i + 1), i == loadout, "§7Items: §f" + l.loadout(i).size(),
+                    worn ? "§aWorn now" : "§eClick to edit"));
         }
         inventory.setItem(WEAR, button(Material.LIME_DYE, "Wear loadout " + (loadout + 1), false,
-                "In a dungeon's entrance room, before the doors open:",
-                "its items take the place of your own in those slots."));
+                "§7Swaps your own items for this",
+                "§7loadout's. Only in a dungeon's",
+                "§7entrance room, before the doors open."));
         inventory.setItem(OWN, button(Material.CHEST, "Wear your own gear", l.worn() >= 0,
-                "Puts the loadout back in the locker and your own items back."));
+                "§7The loadout goes back in the",
+                "§7locker; your own items come back."));
         inventory.setItem(8, button(Material.KNOWLEDGE_BOOK, "Dungeon items stay in the dungeons", false,
-                "Click an item below, then a slot above, to put it in this loadout.",
-                "Click a filled slot to empty it. One item can be in several loadouts.",
-                "Click a gem, then an item, to socket it.",
-                "Click a gun, then shift-click another like it, to trade parts.",
-                "Leaving a dungeon puts your own items back, whatever happens."));
+                "§eItem, then slot: §7add it to the loadout",
+                "§eFilled slot: §7empty it",
+                "§eGem, then item: §7socket it",
+                "§eGun, then shift-click a gun: §7trade parts",
+                "",
+                "§7One item can be in several loadouts.",
+                "§7Leaving a dungeon always gives",
+                "§7your own items back."));
         Map<Integer, String> slots = l.loadout(loadout);
         LOADOUT_SLOTS.forEach((menuSlot, invSlot) -> {
             String id = slots.get(invSlot);
             inventory.setItem(menuSlot, id == null || l.item(id) == null
                     ? button(Material.GRAY_STAINED_GLASS_PANE, SLOT_NAMES.getOrDefault(invSlot, "Hotbar " + (invSlot + 1)),
-                            false, "Empty")
+                            false, "§8Empty")
                     : service.show(l, id));
         });
         List<String> ids = new ArrayList<>(l.items().keySet());
@@ -198,8 +203,8 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
     private void renderShop(Locker l) {
         offers = extras.offers(player);
         inventory.setItem(BACK, button(Material.ARROW, "Back to the locker", false));
-        inventory.setItem(4, button(markIcon(), "Dungeon marks: " + l.marks(), false,
-                "Click an item to buy it at the first rarity, shift-click for the second."));
+        inventory.setItem(4, button(markIcon(), "Your marks: " + l.marks(), false,
+                "§eClick §7an item: buy its first rarity", "§eShift-click§7: buy its second"));
         int fit = Math.min(offers.size(), 54 - OFFERS);
         for (int i = 0; i < fit; i++) {
             LockerExtras.Offer o = offers.get(i);
@@ -207,8 +212,8 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
             List<String> rarities = new ArrayList<>(o.prices().keySet());
             int shown = Math.min(rarities.size(), 2); // a click and a shift-click
             for (int r = 0; r < shown; r++) {
-                lines.add((r == 0 ? "Click: " : "Shift-click: ") + rarities.get(r) + " for " + o.prices().get(rarities.get(r))
-                        + " marks");
+                lines.add((r == 0 ? "§eClick: §f" : "§eShift-click: §f") + rarities.get(r) + " §7for §b"
+                        + o.prices().get(rarities.get(r)) + " marks");
             }
             inventory.setItem(OFFERS + i, button(o.icon(), o.name(), false, lines.toArray(String[]::new)));
         }
@@ -234,8 +239,9 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
     private void renderTrade(Locker l) {
         parts = extras.parts(player, selected, trading);
         inventory.setItem(BACK, button(Material.ARROW, "Back to the locker", false));
-        inventory.setItem(4, button(Material.ANVIL, "Trade gun parts", false, "Click a part to trade it between the guns.",
-                "Each gun stays as strong as it is.", "The set with most parts (rarer ones count for more) is the gun's."));
+        inventory.setItem(4, button(Material.ANVIL, "Trade gun parts", false, "§eClick §7a part to move it to the other gun.",
+                "§7Each gun keeps its strength.", "§7A gun takes the set it has the most",
+                "§7parts of; rarer parts count more."));
         if (parts.isEmpty()) { // a gun went away under the menu
             return;
         }
@@ -272,7 +278,8 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
         meta.displayName(Component.text(name, NamedTextColor.GOLD).decoration(TextDecoration.ITALIC, false));
         List<Component> lines = new ArrayList<>();
         for (String line : lore) {
-            lines.add(Component.text(line, NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false));
+            lines.add(net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection()
+                    .deserialize(line).colorIfAbsent(NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false));
         }
         meta.lore(lines);
         if (glint) {

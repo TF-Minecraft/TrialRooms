@@ -103,7 +103,7 @@ class FindsMenuTest {
     assertEquals(Material.EMERALD, inv.getItem(FindsMenu.MARKS).getType(), "no mark art: an emerald");
     assertEquals(16, inv.getItem(FindsMenu.MARKS).getAmount());
     assertEquals("Dungeon marks", name(inv.getItem(FindsMenu.MARKS)));
-    assertEquals(List.of("Carried: 8 (lost if you fall)", "Banked: 8"), lore(inv.getItem(FindsMenu.MARKS)));
+    assertEquals(List.of("Carried: 8 · lost if you fall", "Banked: 8"), lore(inv.getItem(FindsMenu.MARKS)));
     // the same items from many rooms make one stack, past a stack's size
     h.carried.clear();
     h.banked.clear();
@@ -156,7 +156,7 @@ class FindsMenuTest {
     FindsMenu m = new FindsMenu(runs, plugin, ann, FindsMenu.Mode.VIEW);
     m.open();
     assertSame(m, ann.getOpenInventory().getTopInventory().getHolder());
-    assertTrue(lore(m.getInventory().getItem(FindsMenu.INFO)).contains("Carried: value 10 · Banked: value 80"));
+    assertTrue(lore(m.getInventory().getItem(FindsMenu.INFO)).containsAll(List.of("Carried value: 10", "Banked value: 80")));
   }
 
   @Test
@@ -186,7 +186,7 @@ class FindsMenuTest {
     when(runs.exitOffer(ann)).thenReturn(offer);
     FindsMenu m = new FindsMenu(runs, plugin, ann, FindsMenu.Mode.EXIT);
     m.open();
-    assertTrue(lore(m.getInventory().getItem(FindsMenu.INFO)).contains("· your banked finds, and the finds you pick"));
+    assertTrue(lore(m.getInventory().getItem(FindsMenu.INFO)).containsAll(List.of("· your banked finds", "· the finds you pick")));
     assertEquals(List.of("Rimebound Ring", "", "Value 50", "Comes home"), lore(m.getInventory().getItem(9)));
     m.click(9, false); // what comes home anyway can't be picked
     m.click(10, false);
@@ -250,8 +250,8 @@ class FindsMenuTest {
     FindsMenu m = new FindsMenu(runs, plugin, ann, FindsMenu.Mode.INSURE);
     m.open();
     assertTrue(lore(m.getInventory().getItem(FindsMenu.INFO)).contains("Your marks: 0"));
-    assertEquals(List.of("Value 50", "Insured: click to cancel"), lore(m.getInventory().getItem(9)));
-    assertEquals(List.of("Value 30", "Insure for 6 marks"), lore(m.getInventory().getItem(10)));
+    assertEquals(List.of("Value: 50", "Insured · click to cancel"), lore(m.getInventory().getItem(9)));
+    assertEquals(List.of("Value: 30", "Click: insure for 6 marks"), lore(m.getInventory().getItem(10)));
     m.click(10, false);
     assertEquals("§aInsured", ann.nextMessage());
     m.click(8, false);

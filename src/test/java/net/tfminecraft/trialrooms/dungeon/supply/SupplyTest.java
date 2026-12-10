@@ -171,8 +171,8 @@ class SupplyTest {
     assertTrue(SupplyItems.lore(salts).get(0).contains("4.5 blocks"));
     assertTrue(SupplyItems.lore(supply("r", Supply.Use.REVIVE, 0, 0, List.of())).get(0).contains("4 blocks"));
     assertTrue(SupplyItems.lore(supply("m", Supply.Use.MANA, 0.5, 0, List.of())).get(0).contains("mana"));
-    assertTrue(SupplyItems.lore(supply("b", Supply.Use.BANDAGE, 0.4, 0, List.of())).get(1).contains("out of a fight"));
-    assertTrue(SupplyItems.lore(supply("w", Supply.Use.WARD, 0, 0, List.of())).get(0).contains("slowing"));
+    assertTrue(SupplyItems.lore(supply("b", Supply.Use.BANDAGE, 0.4, 0, List.of())).get(1).contains("Out of fights only"));
+    assertTrue(SupplyItems.lore(supply("w", Supply.Use.WARD, 0, 0, List.of())).get(0).contains("slow or freeze"));
   }
 
   @Test

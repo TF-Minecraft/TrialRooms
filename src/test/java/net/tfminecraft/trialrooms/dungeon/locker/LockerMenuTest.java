@@ -177,8 +177,8 @@ class LockerMenuTest {
     ann.setItemOnCursor(null);
     m.click(LockerMenu.WEAR);
     assertTrue(last().contains("You put on loadout 1"));
-    assertTrue(((net.kyori.adventure.text.TextComponent) m.getInventory().getItem(0).getItemMeta().displayName())
-        .content().endsWith("(worn)"));
+    assertTrue(net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+        .serialize(m.getInventory().getItem(0).getItemMeta().lore().get(1)).equals("Worn now"));
     m.click(LockerMenu.WEAR);
     assertTrue(last().contains("already on"));
     m.click(9);

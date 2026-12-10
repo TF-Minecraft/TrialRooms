@@ -79,20 +79,25 @@ public final class SupplyMenu implements InventoryHolder, ClickMenu {
         SupplySettings s = settings.get();
         shown = new ArrayList<>(s.items().values()).subList(0, Math.min(ROW, s.items().size()));
         inventory.setItem(INFO, button(Material.BUNDLE, "Supply pouch: " + slots(l, s) + "/" + s.pouch() + " slots",
-                "Dungeon marks: " + l.marks(),
-                "Packed supplies go with you into your next run;",
-                "what you don't use comes back here after it.",
-                "Nothing heals on its own in a run: healers, supplies and the rest room's fire do."));
+                "§7Your marks: §b" + l.marks(),
+                "",
+                "§7Packed supplies go into your next",
+                "§7run; unused ones come back here.",
+                "",
+                "§cNothing heals on its own in a run:",
+                "§7only healers, supplies and the",
+                "§7rest room's fire."));
         for (int i = 0; i < shown.size(); i++) {
             Supply supply = shown.get(i);
             ItemStack buy = SupplyItems.make(supply, 1);
             List<Component> lore = new ArrayList<>(buy.lore());
-            lore.add(line("Owned: " + l.supplies(supply.id()) + (l.out(supply.id()) > 0
-                    ? " (" + l.out(supply.id()) + " in your run)" : "")));
-            lore.add(line("Click: buy one for " + supply.price() + " mark" + (supply.price() == 1 ? "" : "s")));
-            lore.add(line("Shift-click: buy five"));
+            lore.add(line(""));
+            lore.add(line("§7Owned: §f" + l.supplies(supply.id()) + (l.out(supply.id()) > 0
+                    ? " §7· §f" + l.out(supply.id()) + "§7 in your run" : "")));
+            lore.add(line("§eClick: §7buy one for §b" + supply.price() + " mark" + (supply.price() == 1 ? "" : "s")));
+            lore.add(line("§eShift-click: §7buy five"));
             if (!supply.kits().isEmpty()) {
-                lore.add(line("Sold for: " + String.join(", ", supply.kits())));
+                lore.add(line("§7Only for: §f" + String.join(", ", supply.kits())));
             }
             buy.lore(lore);
             inventory.setItem(SHOP + i, buy);
@@ -103,8 +108,8 @@ public final class SupplyMenu implements InventoryHolder, ClickMenu {
             meta.setMaxStackSize(Math.max(1, Math.min(99, packed)));
             pack.setItemMeta(meta);
             pack.setAmount(Math.max(1, Math.min(99, packed)));
-            pack.lore(List.of(line("Packed: " + packed + " of " + l.supplies(supply.id())),
-                    line("Click: pack one more"), line("Shift-click: take one out")));
+            pack.lore(List.of(line("§7Packed: §f" + packed + " §7of §f" + l.supplies(supply.id())),
+                    line("§eClick: §7pack one more"), line("§eShift-click: §7take one out")));
             inventory.setItem(POUCH + i, pack);
         }
     }
@@ -174,13 +179,13 @@ public final class SupplyMenu implements InventoryHolder, ClickMenu {
     }
 
     private static Component line(String text) {
-        return Component.text(text, NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false);
+        return net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection().deserialize(text).colorIfAbsent(NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false);
     }
 
     private static ItemStack button(Material m, String name, String... lore) {
         ItemStack it = new ItemStack(m);
         ItemMeta meta = it.getItemMeta();
-        meta.displayName(Component.text(name, NamedTextColor.YELLOW).decoration(TextDecoration.ITALIC, false));
+        meta.displayName(Component.text(name, NamedTextColor.GOLD).decoration(TextDecoration.ITALIC, false));
         List<Component> lines = new ArrayList<>();
         for (String s : lore) {
             lines.add(line(s));
