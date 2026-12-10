@@ -293,12 +293,12 @@ public class RewardsTest {
     assertTrue(r.socket(ann, "g", "i").contains("doesn't fit"));
     assertNotNull(locker.item("g"));
     when(loot.socket(ann, sword, gem)).thenReturn(new LootForge.Socketed(LootForge.Socketing.DONE, socketed));
-    assertEquals("§aThe gem settles into its socket.", r.socket(ann, "g", "i"));
+    assertEquals("§aThe gem is socketed.", r.socket(ann, "g", "i"));
     verify(lockers).replace(locker, "i", socketed);
     assertNull(locker.item("g"), "the gem is used up");
     locker.put("g", new byte[] {1});
     when(loot.socket(ann, sword, gem)).thenReturn(new LootForge.Socketed(LootForge.Socketing.BROKE, null));
-    assertEquals("§cThe gem shattered.", r.socket(ann, "g", "i"));
+    assertEquals("§cThe gem broke. The item is unharmed.", r.socket(ann, "g", "i"));
     assertNull(locker.item("g"));
     assertEquals("§cThat gem or item is gone.", r.socket(ann, "g", "i"));
     assertEquals("§cThat gem or item is gone.", r.socket(ann, "i", "x"));

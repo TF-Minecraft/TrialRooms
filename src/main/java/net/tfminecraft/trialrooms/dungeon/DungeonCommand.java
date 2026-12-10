@@ -182,7 +182,7 @@ public final class DungeonCommand {
         }
         for (RunManager.ActiveRun ar : module.runs().runs()) {
             if (ar.run().id().toString().startsWith(args[1])) {
-                module.runs().end(ar, true, "§cA keeper of the dungeons has closed this run. Your key is returned.");
+                module.runs().end(ar, true, "§cStaff ended this run. Your key is returned.");
                 sender.sendMessage("§aEnded run " + args[1] + ".");
                 return;
             }

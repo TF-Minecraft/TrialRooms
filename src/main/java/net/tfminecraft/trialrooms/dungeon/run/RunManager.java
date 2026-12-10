@@ -285,7 +285,7 @@ public final class RunManager {
             task.cancel();
         }
         for (ActiveRun ar : new ArrayList<>(runs.values())) {
-            end(ar, true, true, "§cThe dungeon fades as the world shifts. Your key is returned.");
+            end(ar, true, true, "§cThe server is restarting, so the run ends here. Your key is returned and nothing you found is lost.");
         }
         bars.hideOlder(Long.MAX_VALUE); // no tick will take them down any more
         clocks.hideOlder(Long.MAX_VALUE);
@@ -674,7 +674,7 @@ public final class RunManager {
         for (Player m : group) {
             chosen.put(m.getUniqueId(), characters.activeCharacterId(m));
             starting.add(m.getUniqueId());
-            m.sendMessage("§7The gate stirs...");
+            m.sendMessage("§7Opening the dungeon...");
         }
         pendingStarts++;
         placer.place().whenComplete((arrival, error) -> {
@@ -683,7 +683,7 @@ public final class RunManager {
             if (error != null) {
                 placer.release();
                 plugin.getLogger().warning("[dungeons] a run of " + recipeId + " failed to build: " + error);
-                group.forEach(m -> m.sendMessage("§cThe gate shudders and stays shut."));
+                group.forEach(m -> m.sendMessage("§cThe dungeon failed to build. Try the gate again, and tell staff if it keeps failing."));
                 return;
             }
             if (!keyPath.isBlank() && (!leader.isOnline() || !keys.take(leader, keyPath))) {
@@ -745,7 +745,7 @@ public final class RunManager {
                     run.leave(m.getUniqueId());
                     byPlayer.remove(m.getUniqueId());
                     files.clearReturn(m.getUniqueId(), charId);
-                    m.sendMessage("§cSomething held you back at the gate.");
+                    m.sendMessage("§cYou couldn't be moved into the dungeon. Try the gate again.");
                     continue;
                 }
                 n++;
@@ -1052,7 +1052,7 @@ public final class RunManager {
         for (Player p : online(ar)) {
             p.playSound(p.getLocation(), "minecraft:block.iron_door.open", 1f, 1f);
         }
-        tell(ar, "§aThe doors open. Good hunting.");
+        tell(ar, "§aThe doors are open.");
     }
 
     private void handMaps(List<Player> here) {
@@ -1091,7 +1091,7 @@ public final class RunManager {
         RoomType type = ar.run.layout().rooms().get(room).node().type();
         if (type == RoomType.REST && ar.run.checkpoint() != room) {
             ar.run.checkpoint(room);
-            tip(ar, "§aA quiet room. Anyone who falls will wake here.", "§aA quiet room.");
+            tip(ar, "§aRest room: §7anyone who falls from now on wakes up here.", "§aRest room reached.");
             if (ar.holding && ar.banking.rest()) {
                 finds.bank(ar);
             }
@@ -1857,8 +1857,8 @@ public final class RunManager {
         if (look != null) {
             wayOutModel(ar, b[0], b[1], b[2], look);
         }
-        tip(ar, "§5A way out glimmers in the treasure room. §7Right-click it to leave alone, taking some of your finds.",
-                "§5A way out glimmers in the treasure room.");
+        tip(ar, "§bThis treasure room has a way out. §7Right-click it to leave alone with part of your finds.",
+                "§bA way out is here.");
     }
 
     /**
@@ -2125,7 +2125,7 @@ public final class RunManager {
         boolean underPar = ar.rules.par() > 0 && took <= ar.rules.par() * 60_000;
         if (ar.rules.par() > 0) {
             tell(ar, underPar ? "§a✦ Under par (" + Records.time((long) (ar.rules.par() * 60_000))
-                    + ")! §7The vault favours you." : "§7Par was " + Records.time((long) (ar.rules.par() * 60_000)) + ".");
+                    + "): §7the vault holds better loot." : "§7Par was " + Records.time((long) (ar.rules.par() * 60_000)) + ".");
         }
         reward(ar, RunRewards.Moment.VAULT, underPar);
         feat(ar, RunRewards.Moment.VAULT);
@@ -2332,7 +2332,7 @@ public final class RunManager {
         }
         ar.run.state(DungeonRun.State.FAILED);
         ar.finishAtMs = clock.getAsLong() + 5000L;
-        tell(ar, "§cYour party has fallen. The dungeon casts you out.");
+        tell(ar, "§cEveryone is down: the run has failed.");
     }
 
     /** Ends a run now, sending everyone inside back. With {@code fault}, the key is refunded. */

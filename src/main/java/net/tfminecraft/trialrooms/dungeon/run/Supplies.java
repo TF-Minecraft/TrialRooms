@@ -265,7 +265,7 @@ final class Supplies {
             mana.add(p, mana.max(p) * share);
         }
         RunManager.notice(p, "§6You rest by the fire. §7" + (share >= 1 ? "Health and mana restored."
-                : (int) Math.round(share * 100) + "% of your health and mana restored.") + " The fire won't warm you again this run.");
+                : (int) Math.round(share * 100) + "% of your health and mana restored.") + " You can rest here once per run.");
     }
 
     private boolean byFire(ActiveRun ar, int room, Player p) {

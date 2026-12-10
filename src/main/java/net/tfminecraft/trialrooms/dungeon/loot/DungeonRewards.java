@@ -656,12 +656,12 @@ public final class DungeonRewards implements RunRewards, LockerExtras {
                 lockers.replace(l, item, valued(s.item(), value(lockers.show(l, item))));
                 l.remove(gem);
                 lockers.saveLocker(p, l);
-                return "§aThe gem settles into its socket.";
+                return "§aThe gem is socketed.";
             }
             case BROKE -> {
                 l.remove(gem);
                 lockers.saveLocker(p, l);
-                return "§cThe gem shattered.";
+                return "§cThe gem broke. The item is unharmed.";
             }
             default -> {
                 return "§cIt doesn't fit: the item needs a free dungeon gem socket.";

@@ -59,40 +59,66 @@ public final class DifficultyMenu implements ClickMenu, InventoryHolder {
             Difficulty d = ds.get(i);
             boolean open = runs.unlocked(player, gate.recipe(), d);
             List<String> lore = new ArrayList<>();
-            lore.add("Tier " + d.tier() + ": loot of tier " + d.tier());
+            lore.add("§7Loot tier: §f" + d.tier());
             if (d.health() != 1 || d.damage() != 1) {
-                lore.add("Enemies: x" + d.health() + " health, x" + d.damage() + " damage");
+                lore.add("§7Enemies: §f×" + d.health() + " §7health, §f×" + d.damage() + " §7damage");
             }
             if (!d.advice().isBlank()) {
-                lore.add(d.advice());
+                lore.add("");
+                lore.addAll(wrap("§7", d.advice()));
             }
-            lore.addAll(d.lootRules());
+            if (!d.lootRules().isEmpty()) {
+                lore.add("");
+                d.lootRules().forEach(rule -> lore.addAll(wrap(rule.startsWith("Your worn") ? "§c" : "§7", rule)));
+            }
             List<WeeklyAffix> weekly = runs.weeklyAffixes(gate.recipe(), d.tier());
-            if (!weekly.isEmpty()) {
-                lore.add("This week: " + String.join(", ", weekly.stream().map(WeeklyAffix::title).toList()));
-            }
             double par = entry.rules().with(d).par();
-            if (par > 0) {
-                lore.add("Par: " + Records.time((long) (par * 60_000)) + " (beat it for a better vault)");
-            }
             Records records = runs.records();
             Records.Clear best = records == null ? null : records.best(gate.recipe(), d.id());
+            if (!weekly.isEmpty() || par > 0 || best != null) {
+                lore.add("");
+            }
+            if (!weekly.isEmpty()) {
+                lore.add("§5This week: §f" + String.join(", ", weekly.stream().map(WeeklyAffix::title).toList()));
+            }
+            if (par > 0) {
+                lore.add("§7Par: §f" + Records.time((long) (par * 60_000)) + " §7(beat it: better vault)");
+            }
             if (best != null) {
-                lore.add("Record: " + Records.time(best.millis()) + " by "
+                lore.add("§7Record: §f" + Records.time(best.millis()) + " §7by §f"
                         + (best.party().isBlank() ? String.join(", ", best.names()) : best.party()));
                 String mine = records.lastName(player.getUniqueId());
                 long own = records.partyBest(gate.recipe(), d.id(), mine);
                 if (own >= 0) {
-                    lore.add(mine + "'s best: " + Records.time(own));
+                    lore.add("§7" + mine + "'s best: §f" + Records.time(own));
                 }
             }
             if (!open) {
                 Difficulty needs = entry.difficulty(d.needs());
-                lore.add("Opens once you have won " + (needs == null ? d.needs() : needs.name()) + " here.");
+                lore.add("");
+                lore.add("§cLocked: §7win " + (needs == null ? d.needs() : needs.name()) + " here first.");
+            } else {
+                lore.add("");
+                lore.add("§eClick to enter");
             }
             inventory.setItem(slot(i), button(open ? ICONS[Math.min(i, ICONS.length - 1)] : Material.BARRIER, d.name(), lore));
         }
         player.openInventory(inventory);
+    }
+
+    /** A long line split into lines of at most 36 characters, each in the colour given. */
+    static List<String> wrap(String colour, String text) {
+        List<String> out = new ArrayList<>();
+        StringBuilder line = new StringBuilder();
+        for (String word : text.split(" ")) {
+            if (!line.isEmpty() && line.length() + 1 + word.length() > 36) {
+                out.add(colour + line);
+                line.setLength(0);
+            }
+            line.append(line.isEmpty() ? "" : " ").append(word);
+        }
+        out.add(colour + line);
+        return out;
     }
 
     private static ItemStack button(Material type, String name, List<String> lore) {
@@ -100,7 +126,8 @@ public final class DifficultyMenu implements ClickMenu, InventoryHolder {
         ItemMeta meta = it.getItemMeta();
         meta.displayName(Component.text(name, NamedTextColor.GOLD).decoration(TextDecoration.ITALIC, false));
         List<Component> lines = new ArrayList<>();
-        lore.forEach(l -> lines.add(Component.text(l, NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false)));
+        lore.forEach(l -> lines.add(net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection()
+                .deserialize(l).colorIfAbsent(NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false)));
         meta.lore(lines);
         it.setItemMeta(meta);
         return it;

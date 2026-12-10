@@ -456,7 +456,7 @@ class RunManagerTest {
     for (String m = a.nextMessage(); m != null; m = a.nextMessage()) {
       said.add(m);
     }
-    assertTrue(said.contains("§aA quiet room."), said.toString());
+    assertTrue(said.contains("§aRest room reached."), said.toString());
     into(a, RoomType.TREASURE);
     ticks(1);
     assertFalse(nextMatching(a, "A treasure room"), "no explanation past the easiest");
@@ -469,8 +469,8 @@ class RunManagerTest {
     nextMatching(a, "");
     into(a, RoomType.REST);
     ticks(1);
-    assertFalse(nextMatching(a, "A quiet room"));
-    assertTrue(barMatching(a, "A quiet room."));
+    assertFalse(nextMatching(a, "Rest room"));
+    assertTrue(barMatching(a, "Rest room reached."));
     now.addAndGet(settings.hintSeconds() * 1000L + 1);
     ticks(1);
     assertFalse(nextMatching(a, "Lost?"), "no hint on the harder runs");
@@ -832,7 +832,7 @@ class RunManagerTest {
     PlayerMock a = player("Ann");
     runs.useGate(a, gates.add(main.getBlockAt(10, 69, 10), "delve"));
     win(a, 300_000);
-    assertTrue(nextMatching(a, "Under par (10:00)!"));
+    assertTrue(nextMatching(a, "Under par (10:00): §7the vault holds better loot"));
     assertFalse(stood.isEmpty());
     verify(display, atLeastOnce()).setItemDisplayTransform(org.bukkit.entity.ItemDisplay.ItemDisplayTransform.NONE);
     runs.useGate(a, gates.add(main.getBlockAt(12, 69, 10), "delve"));
@@ -2612,7 +2612,7 @@ class RunManagerTest {
     ticks(2);
     verify(display).setItemStack(look);
     verify(display).setPersistent(false);
-    assertTrue(nextMatching(a, "A way out glimmers"));
+    assertTrue(nextMatching(a, "has a way out"));
     assertEquals(2, store.pouch(a.getUniqueId()).banked().size(), "the treasure room banked");
     double[] c = ar.geometry().markers(t, "chest").get(0);
     var exit = mock(org.bukkit.block.Block.class);
@@ -2940,7 +2940,7 @@ class RunManagerTest {
     ticks(1);
     into(c, RoomType.TREASURE);
     ticks(1);
-    assertFalse(nextMatching(c, "A way out glimmers"), "shown once");
+    assertFalse(nextMatching(c, "has a way out"), "shown once");
     // the exit fails to pay one of Cy's finds: Cy hears so, and leaves all the same
     assertNull(runs.exitWith(c, List.of(0)));
     assertTrue(nextMatching(c, "Some of your finds could not be handed over yet"));

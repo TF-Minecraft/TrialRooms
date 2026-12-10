@@ -46,6 +46,12 @@ class DifficultyMenuTest {
     when(runs.unlocked(ann, "delve", normal)).thenReturn(true);
   }
 
+  /** An item's lore as plain text, its lines joined by spaces. */
+  static String text(org.bukkit.inventory.ItemStack it) {
+    return String.join(" ", it.getItemMeta().lore().stream()
+        .map(net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()::serialize).toList());
+  }
+
   @Test
   void aChoiceCountsOnlyByTheSameGate() {
     DifficultyMenu m = new DifficultyMenu(runs, plugin, ann, gate, entry(List.of(normal)));
@@ -90,11 +96,11 @@ class DifficultyMenuTest {
     assertEquals(List.of(11, 13, 15), List.of(m.slot(0), m.slot(1), m.slot(2)), "centred, a gap between");
     assertEquals(Material.IRON_SWORD, m.getInventory().getItem(11).getType());
     assertEquals(Material.BARRIER, m.getInventory().getItem(13).getType());
-    String lore = m.getInventory().getItem(13).getItemMeta().lore().toString();
-    assertTrue(lore.contains("Opens once you have won Normal here."), lore);
-    assertTrue(lore.contains("x1.5 health, x1.25 damage"), lore);
-    assertTrue(m.getInventory().getItem(15).getItemMeta().lore().toString().contains("won ghost"), "an unknown need by its id");
-    assertFalse(m.getInventory().getItem(11).getItemMeta().lore().toString().contains("health"), "plain enemies: no line");
+    String lore = text(m.getInventory().getItem(13));
+    assertTrue(lore.contains("Locked: win Normal here first."), lore);
+    assertTrue(lore.contains("×1.5 health, ×1.25 damage"), lore);
+    assertTrue(text(m.getInventory().getItem(15)).contains("win ghost"), "an unknown need by its id");
+    assertFalse(text(m.getInventory().getItem(11)).contains("health"), "plain enemies: no line");
 
     m.click(13, false);
     assertEquals("§cHard is not open for you yet.", ann.nextMessage());
@@ -112,7 +118,7 @@ class DifficultyMenuTest {
     DifficultyMenu m = new DifficultyMenu(runs, plugin, ann, gate, entry(List.of(mythic)));
     when(runs.unlocked(ann, "delve", mythic)).thenReturn(true);
     m.open();
-    String lore = String.valueOf(m.getInventory().getItem(m.slot(0)).getItemMeta().lore());
+    String lore = text(m.getInventory().getItem(m.slot(0)));
     assertTrue(lore.contains("comes home only if the boss falls") && lore.contains("Your worn dungeon gear is at stake"), lore);
   }
 
@@ -121,8 +127,8 @@ class DifficultyMenuTest {
     when(runs.weeklyAffixes("delve", 2)).thenReturn(List.of(WeeklyAffix.FORTIFIED, WeeklyAffix.VOLATILE));
     DifficultyMenu m = new DifficultyMenu(runs, plugin, ann, gate, entry(List.of(normal, hard)));
     m.open();
-    assertFalse(String.valueOf(m.getInventory().getItem(m.slot(0)).getItemMeta().lore()).contains("This week"));
-    assertTrue(String.valueOf(m.getInventory().getItem(m.slot(1)).getItemMeta().lore()).contains("This week: Fortified, Volatile"));
+    assertFalse(text(m.getInventory().getItem(m.slot(0))).contains("This week"));
+    assertTrue(text(m.getInventory().getItem(m.slot(1))).contains("This week: Fortified, Volatile"));
   }
 
   @Test
@@ -133,8 +139,8 @@ class DifficultyMenuTest {
             1.5, 1.25, "normal", "", 0, 12.5)));
     DifficultyMenu m = new DifficultyMenu(runs, plugin, ann, gate, timed);
     m.open();
-    assertTrue(String.valueOf(m.getInventory().getItem(m.slot(0)).getItemMeta().lore()).contains("Par: 15:00 (beat it for a better vault)"));
-    assertTrue(String.valueOf(m.getInventory().getItem(m.slot(1)).getItemMeta().lore()).contains("Par: 12:30"));
+    assertTrue(text(m.getInventory().getItem(m.slot(0))).contains("Par: 15:00 (beat it: better vault)"));
+    assertTrue(text(m.getInventory().getItem(m.slot(1))).contains("Par: 12:30"));
   }
 
   @Test
@@ -148,10 +154,10 @@ class DifficultyMenuTest {
     when(records.partyBest("delve", "hard", "Frost Wolves")).thenReturn(-1L);
     DifficultyMenu m = new DifficultyMenu(runs, plugin, ann, gate, entry(List.of(normal, hard)));
     m.open();
-    String lore = String.valueOf(m.getInventory().getItem(m.slot(0)).getItemMeta().lore());
+    String lore = text(m.getInventory().getItem(m.slot(0)));
     assertTrue(lore.contains("Record: 3:20 by Frost Wolves"), lore);
     assertTrue(lore.contains("Frost Wolves's best: 3:20"), lore);
-    String other = String.valueOf(m.getInventory().getItem(m.slot(1)).getItemMeta().lore());
+    String other = text(m.getInventory().getItem(m.slot(1)));
     assertTrue(other.contains("Record: 4:10 by Ann"), other);
     assertFalse(other.contains("best:"), "no time of their own here");
   }
@@ -168,7 +174,7 @@ class DifficultyMenuTest {
     assertEquals(9, m.slot(0));
     assertEquals(17, m.slot(4));
     assertEquals(Material.NETHERITE_SWORD, m.getInventory().getItem(17).getType(), "the third icon and on");
-    assertTrue(String.valueOf(m.getInventory().getItem(9).getItemMeta().lore()).contains("x1.2 damage"));
+    assertTrue(text(m.getInventory().getItem(9)).contains("×1.2 damage"));
     m.click(26, false); // past the five buttons
     m.click(17, false);
     server.getScheduler().performOneTick();
