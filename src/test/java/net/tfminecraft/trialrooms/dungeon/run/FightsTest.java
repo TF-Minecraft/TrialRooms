@@ -244,6 +244,9 @@ class FightsTest {
     while ((m = p.nextMessage()) != null) {
       out.add(m);
     }
+    for (var c = p.nextActionBar(); c != null; c = p.nextActionBar()) { // (fight news goes on the action bar)
+      out.add(net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(c));
+    }
     return out;
   }
 

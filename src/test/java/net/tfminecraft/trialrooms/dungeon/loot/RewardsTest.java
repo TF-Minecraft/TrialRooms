@@ -245,7 +245,7 @@ public class RewardsTest {
     assertEquals(List.of(new LockerExtras.Offer("heavy_helmet", "Heavy Helmet", Map.of("rare", 30, "epic", 80),
         org.bukkit.Material.IRON_HELMET)), offers);
     assertNull(r.markLook(), "no mark art given");
-    org.bukkit.inventory.ItemStack mark = new org.bukkit.inventory.ItemStack(org.bukkit.Material.PAPER);
+    org.bukkit.inventory.ItemStack mark = mock(org.bukkit.inventory.ItemStack.class);
     assertSame(mark, r.markLook(() -> mark).markLook());
     java.util.Map<LootKit.Slot, org.bukkit.Material> icons = new java.util.EnumMap<>(LootKit.Slot.class);
     for (LootKit.Slot slot : LootKit.Slot.values()) {
@@ -591,7 +591,8 @@ public class RewardsTest {
     verify(lockers).file(locker, sword);
     assertEquals(5, locker.marks());
     assertEquals(1, locker.weekRuns("delve"));
-    verify(ann).sendMessage("§b+5 dungeon marks §7(5 in your locker)");
+    verify(ann).sendActionBar(net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection()
+        .deserialize("§b+5 dungeon marks §7(5 in your locker)"));
     // a second find of the same run: rolls as the run did, counts it no more
     RunRewards.Find again = r.find(ann, "delve", 1, Moment.BOSS, run, 1);
     r.deliver(ann, again, "delve", 1, run, 1, false);

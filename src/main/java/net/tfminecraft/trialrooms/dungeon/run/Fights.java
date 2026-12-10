@@ -555,7 +555,7 @@ final class Fights {
         Location at = new Location(runs.world(), from[0], from[1], from[2]);
         for (Player p : inRoom(ar, enc.room)) {
             Location l = p.getLocation();
-            p.sendMessage("§eMore enemies come in " + t.waveWarningSeconds() + " seconds, "
+            RunManager.notice(p, "§eMore enemies come in " + t.waveWarningSeconds() + " seconds, "
                     + RunGeometry.direction(l.getX(), l.getY(), l.getZ(), l.getYaw(), from[0], from[1], from[2])
                     + ".");
             p.playSound(at, "minecraft:item.goat_horn.sound.0", 1f, 1f);
@@ -675,7 +675,7 @@ final class Fights {
             enc.bar.name(Component.text(name + " - phase " + n));
             runs.event(ar, "boss " + boss.def().id() + " phase " + n + " at " + (now - boss.startMs()) / 1000 + "s");
             for (Player p : inRoom(ar, enc.room)) {
-                p.sendMessage("§6" + name + " staggers, then fights on harder. §7(phase " + n + " of "
+                RunManager.notice(p, "§6" + name + " staggers, then fights on harder. §7(phase " + n + " of "
                         + boss.def().phases().size() + ")");
                 p.playSound(mob.getLocation(), "minecraft:entity.ravager.roar", 1f, 0.8f);
             }

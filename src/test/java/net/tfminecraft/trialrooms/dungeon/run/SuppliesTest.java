@@ -138,10 +138,16 @@ class SuppliesTest {
 
   static String last(PlayerMock p) {
     String last = null;
-    for (String m = p.nextMessage(); m != null; m = p.nextMessage()) {
+    for (String m = said(p); m != null; m = said(p)) {
       last = m;
     }
     return last;
+  }
+
+  /** The next note on a player's action bar, as text (null for none). */
+  static String said(PlayerMock p) {
+    var bar = p.nextActionBar();
+    return bar == null ? null : net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(bar);
   }
 
   ItemStack item(String id, int n) {
@@ -163,7 +169,7 @@ class SuppliesTest {
     supplies.handOut(ar, List.of(ann, bob, cid));
     assertTrue(ann.nextMessage().contains("4 supplies"));
     assertTrue(bob.nextMessage().contains("pouch is empty"));
-    assertTrue(cid.nextMessage().contains("could not be taken"));
+    assertTrue(said(cid).contains("could not be taken"));
     supplies.handOut(ar, List.of(ann));
     verify(lockers, times(1)).handOut(eq(ann), any());
     // no lockers, or no supplies at all: nothing
@@ -179,33 +185,33 @@ class SuppliesTest {
   void suppliesWorkOnlyInARunAndWaitOutTheirCooldown() {
     ItemStack stray = new ItemStack(Material.SLIME_BALL);
     supplies.use(ann, stray);
-    assertTrue(ann.nextMessage().contains("no longer used"));
+    assertTrue(said(ann).contains("no longer used"));
     ItemStack potion = item("potion", 3);
     when(runs.runOf(ann)).thenReturn(null);
     supplies.use(ann, potion);
-    assertTrue(ann.nextMessage().contains("only work in a dungeon run"));
+    assertTrue(said(ann).contains("only work in a dungeon run"));
     when(runs.runOf(ann)).thenReturn(ar);
     when(runs.inDungeonWorld(ann)).thenReturn(false);
     supplies.use(ann, potion);
-    assertTrue(ann.nextMessage().contains("only work in a dungeon run"));
+    assertTrue(said(ann).contains("only work in a dungeon run"));
     when(runs.inDungeonWorld(ann)).thenReturn(true);
     run.state(DungeonRun.State.ENDED);
     supplies.use(ann, potion);
-    assertTrue(ann.nextMessage().contains("only work in a dungeon run"));
+    assertTrue(said(ann).contains("only work in a dungeon run"));
     run.state(DungeonRun.State.RUNNING);
     run.down(ann.getUniqueId(), now.get());
     supplies.use(ann, potion);
-    assertTrue(ann.nextMessage().contains("can't use supplies now"));
+    assertTrue(said(ann).contains("can't use supplies now"));
     run.addRevive(ann.getUniqueId(), 1, 1);
     supplies.use(ann, potion);
-    assertTrue(ann.nextMessage().contains("not hurt"));
+    assertTrue(said(ann).contains("not hurt"));
     assertEquals(3, potion.getAmount());
     ann.setHealth(5);
     supplies.use(ann, potion);
     assertEquals(13, ann.getHealth(), 1e-9);
     assertEquals(2, potion.getAmount());
     supplies.use(ann, potion);
-    assertTrue(ann.nextMessage().contains("Wait 20s"));
+    assertTrue(said(ann).contains("Wait 20s"));
     now.addAndGet(20_000);
     supplies.use(ann, potion);
     assertEquals(20, ann.getHealth(), 1e-9, "never past the max");
@@ -215,13 +221,13 @@ class SuppliesTest {
   void manaComesFromMmoCore() {
     ItemStack mana = item("mana", 2);
     supplies.use(ann, mana);
-    assertTrue(ann.nextMessage().contains("no mana"));
+    assertTrue(said(ann).contains("no mana"));
     Ports.Mana port = mock(Ports.Mana.class);
     when(port.max(ann)).thenReturn(40.0);
     when(port.mana(ann)).thenReturn(40.0, 10.0);
     supplies.mana = port;
     supplies.use(ann, mana);
-    assertTrue(ann.nextMessage().contains("mana is full"));
+    assertTrue(said(ann).contains("mana is full"));
     supplies.use(ann, mana);
     verify(port).add(ann, 20.0);
     assertEquals(1, mana.getAmount());
@@ -236,23 +242,23 @@ class SuppliesTest {
     run.stepRooms(0, 0);
     assertEquals(DungeonRun.Room.ACTIVE, run.room(fight));
     supplies.use(ann, bandage);
-    assertTrue(ann.nextMessage().contains("no time to bind"));
+    assertTrue(said(ann).contains("no time to bind"));
     run.member(ann.getUniqueId()).room(-1);
     supplies.use(ann, bandage);
-    assertTrue(ann.nextMessage().contains("not hurt"));
+    assertTrue(said(ann).contains("not hurt"));
     run.clearRoom(fight);
     run.member(ann.getUniqueId()).room(fight);
     ann.setHealth(10);
     supplies.use(ann, bandage);
-    assertTrue(ann.nextMessage().contains("bind your wounds"));
+    assertTrue(said(ann).contains("bind your wounds"));
     supplies.use(ann, bandage); // (a held right-click repeats the use: it must not eat the stack)
-    assertTrue(ann.nextMessage().contains("already at work"));
+    assertTrue(said(ann).contains("already at work"));
     supplies.step(ar, now.get()); // 2 s = 4 steps of 2 health
     assertEquals(12, ann.getHealth(), 1e-9);
     supplies.hurt(ann);
-    assertTrue(ann.nextMessage().contains("tears your bandage"));
+    assertTrue(said(ann).contains("tears your bandage"));
     supplies.hurt(ann); // none at work: nothing
-    assertNull(ann.nextMessage());
+    assertNull(said(ann));
     supplies.step(ar, now.get());
     assertEquals(12, ann.getHealth(), 1e-9);
     // runs out on time, and stops when its wearer goes down
@@ -270,7 +276,7 @@ class SuppliesTest {
   void smellingSaltsReviveTheNearestDownedAlly() {
     ItemStack salts = item("salts", 2);
     supplies.use(ann, salts);
-    assertTrue(ann.nextMessage().contains("No downed ally within 4"));
+    assertTrue(said(ann).contains("No downed ally within 4"));
     PlayerMock cid = player("Cid");
     PlayerMock far = player("Far");
     PlayerMock away = player("Away");
@@ -293,13 +299,13 @@ class SuppliesTest {
     assertFalse(supplies.wardsPotion(ann, "SLOWNESS"), "none drunk");
     ItemStack draught = item("draught", 2);
     supplies.use(ann, draught);
-    assertTrue(ann.nextMessage().contains("You drink the S draught"));
+    assertTrue(said(ann).contains("You drink the S draught"));
     supplies.use(ann, draught);
-    assertTrue(ann.nextMessage().contains("already warded"));
+    assertTrue(said(ann).contains("already warded"));
     assertFalse(supplies.wardsPotion(ann, "poison"));
     assertFalse(supplies.wardsAura(ann, null));
     assertTrue(supplies.wardsAura(ann, "DS_Ice_Prison"));
-    assertTrue(ann.nextMessage().contains("wards it off"));
+    assertTrue(said(ann).contains("wards it off"));
     assertFalse(supplies.wardsPotion(ann, "SLOWNESS"), "used up");
     supplies.use(ann, draught);
     assertTrue(supplies.wardsPotion(ann, "SLOWNESS"));
@@ -322,7 +328,7 @@ class SuppliesTest {
     supplies.step(ar, now.get());
     assertEquals(20, ann.getHealth(), 1e-9);
     verify(port).add(ann, 30.0);
-    assertTrue(ann.nextMessage().contains("Health and mana restored"));
+    assertTrue(said(ann).contains("Health and mana restored"));
     ann.setHealth(4);
     supplies.step(ar, now.get());
     supplies.step(ar, now.get());
@@ -365,7 +371,7 @@ class SuppliesTest {
     supplies.step(hard, now.get());
     supplies.step(hard, now.get());
     assertEquals(14, ann.getHealth(), 1e-9);
-    assertTrue(ann.nextMessage().contains("50% of your health"));
+    assertTrue(said(ann).contains("50% of your health"));
     // a tier under the lowest listed: no rest at all
     settings = settings(Map.of(3, 1.0), 0, 0, 0);
     ActiveRun easy = activeRun(spy, 1);

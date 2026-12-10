@@ -298,6 +298,15 @@ class RunManagerTest {
   }
 
   /** Whether one of the player's messages so far holds the text (and drains them). */
+  /** Whether any note on a player's action bar so far holds a text (the notes are used up). */
+  static boolean barMatching(PlayerMock p, String text) {
+    boolean found = false;
+    for (var c = p.nextActionBar(); c != null; c = p.nextActionBar()) {
+      found |= net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(c).contains(text);
+    }
+    return found;
+  }
+
   static boolean nextMatching(PlayerMock p, String text) {
     String m;
     boolean found = false;
@@ -430,6 +439,42 @@ class RunManagerTest {
       }
     }
     return null;
+  }
+
+  @Test
+  void harderRunsExplainLess() {
+    PlayerMock a = player("Ann");
+    // Hard: the short form in chat
+    difficulties = List.of(new Difficulty("hard", "Hard", 2, 1, 1, null, "", 0, 0, new Difficulty.Banking(0, true, 1),
+        false, 1));
+    runs.useGate(a, gates.add(main.getBlockAt(10, 69, 10), "delve"), "hard");
+    RunManager.ActiveRun ar = only();
+    nextMatching(a, "");
+    into(a, RoomType.REST);
+    ticks(1);
+    List<String> said = new ArrayList<>();
+    for (String m = a.nextMessage(); m != null; m = a.nextMessage()) {
+      said.add(m);
+    }
+    assertTrue(said.contains("§aA quiet room."), said.toString());
+    into(a, RoomType.TREASURE);
+    ticks(1);
+    assertFalse(nextMatching(a, "A treasure room"), "no explanation past the easiest");
+    runs.end(ar, false, null);
+    // Nightmare: a note on the action bar only, and no hint of the way on
+    difficulties = List.of(new Difficulty("nightmare", "Nightmare", 3, 1, 1, null, "", 0, 0,
+        new Difficulty.Banking(0, true, 1), false, 1));
+    runs.useGate(a, gates.add(main.getBlockAt(12, 69, 10), "delve"), "nightmare");
+    ar = only();
+    nextMatching(a, "");
+    into(a, RoomType.REST);
+    ticks(1);
+    assertFalse(nextMatching(a, "A quiet room"));
+    assertTrue(barMatching(a, "A quiet room."));
+    now.addAndGet(settings.hintSeconds() * 1000L + 1);
+    ticks(1);
+    assertFalse(nextMatching(a, "Lost?"), "no hint on the harder runs");
+    runs.end(ar, false, null);
   }
 
   @Test
@@ -746,7 +791,7 @@ class RunManagerTest {
     assertTrue(nextMatching(a, "What you find is banked every 1 cleared fight rooms and at the rest room."));
     clearCombat(ar, a);
     assertEquals(List.of(), got, "carried, then banked: nothing paid yet");
-    assertTrue(nextMatching(a, "Saved:"));
+    assertTrue(barMatching(a, "Saved:"));
     runs.end(ar, false, null); // the run fails
     assertEquals(List.of("Ann EVENT", "Ann spoils"), got, "Normal keeps all it banked");
     assertTrue(nextMatching(a, "Your finds come home."));
@@ -759,7 +804,7 @@ class RunManagerTest {
     clearCombat(ar, a);
     into(a, RoomType.REST);
     ticks(2);
-    assertTrue(nextMatching(a, "Saved:"));
+    assertTrue(barMatching(a, "Saved:"));
     runs.leave(a);
     assertEquals(List.of("Ann EVENT", "Ann spoils"), got);
     difficulties = List.of();
@@ -836,7 +881,7 @@ class RunManagerTest {
     assertTrue(nextMatching(a, "You carry a find"));
     into(a, RoomType.REST);
     ticks(2);
-    assertFalse(nextMatching(a, "Saved:"), "no save points on Nightmare");
+    assertFalse(barMatching(a, "Saved:"), "no save points on Nightmare");
     // Bo falls: what he carries is lost (a life brings him back)
     assertTrue(runs.down(b));
     now.addAndGet(settings.bleedOutSeconds() * 1000L + 1);
@@ -876,7 +921,7 @@ class RunManagerTest {
       ar.run.bleedOut(c.getUniqueId()); // Cy is out: nothing to find, and no vault
     }
     clearCombat(ar, a, c);
-    assertFalse(nextMatching(a, "Saved:"), "a save point every 2 fight rooms: not yet");
+    assertFalse(barMatching(a, "Saved:"), "a save point every 2 fight rooms: not yet");
     assertFalse(nextMatching(c, "You carry a find"));
     runs.end(ar, false, null);
     assertEquals(List.of(), got, "nothing was banked, and what was carried stays behind");
@@ -892,7 +937,7 @@ class RunManagerTest {
     ticks(14);
     killAll();
     ticks(4);
-    assertTrue(nextMatching(a, "Saved:"));
+    assertTrue(barMatching(a, "Saved:"));
     into(a, RoomType.VAULT);
     ticks(2);
     assertTrue(got.contains("Ann VAULT") && !got.contains("Cy VAULT"), got.toString());
@@ -1080,9 +1125,9 @@ class RunManagerTest {
     assertTrue(runs.reviveNow(ar, a, b, "Smelling Salts"));
     assertFalse(runs.isDowned(b));
     assertEquals(6.0, b.getHealth(), 1e-9);
-    assertTrue(nextMatching(b, "Ann brings Bo back up with Smelling Salts."));
+    assertTrue(barMatching(b, "Ann brings Bo back up with Smelling Salts."));
     runs.useSupply(a, new org.bukkit.inventory.ItemStack(org.bukkit.Material.STONE));
-    assertTrue(nextMatching(a, "no longer used"));
+    assertTrue(barMatching(a, "no longer used"));
     runs.hurt(a);
     assertFalse(runs.wardsPotion(a, "slowness"));
     assertFalse(runs.wardsAura(a, "Frozen"));

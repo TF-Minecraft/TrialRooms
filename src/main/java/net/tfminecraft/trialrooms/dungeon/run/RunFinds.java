@@ -136,7 +136,7 @@ final class RunFinds {
                 h.carried.clear();
                 save(ar, e.getKey());
                 java.util.Optional.ofNullable(org.bukkit.Bukkit.getPlayer(e.getKey()))
-                        .ifPresent(p -> p.sendMessage("§a✦ Saved: §7what you carried is banked."));
+                        .ifPresent(p -> RunManager.notice(p, "§a✦ Saved: §7what you carried is banked."));
             }
         }
     }

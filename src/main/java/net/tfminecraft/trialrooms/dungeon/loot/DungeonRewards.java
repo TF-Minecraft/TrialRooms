@@ -357,7 +357,8 @@ public final class DungeonRewards implements RunRewards, LockerExtras {
             return;
         }
         if (pay > 0) {
-            p.sendMessage("§b+" + pay + " dungeon marks §7(" + l.marks() + " in your locker)");
+            p.sendActionBar(net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection()
+                    .deserialize("§b+" + pay + " dungeon marks §7(" + l.marks() + " in your locker)"));
         }
     }
 
@@ -488,7 +489,8 @@ public final class DungeonRewards implements RunRewards, LockerExtras {
         if (pay > 0) {
             l.marks(l.marks() + pay);
             l.weekMarks(l.weekMarks() + pay);
-            p.sendMessage("§b+" + pay + " dungeon marks §7(" + l.marks() + " in your locker)");
+            p.sendActionBar(net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection()
+                    .deserialize("§b+" + pay + " dungeon marks §7(" + l.marks() + " in your locker)"));
         }
         ItemStack found = null;
         if (l.lastRunRewarded()) {

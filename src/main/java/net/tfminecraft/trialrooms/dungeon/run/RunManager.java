@@ -1053,7 +1053,7 @@ public final class RunManager {
             return false;
         }
         if (ar.ready.add(p.getUniqueId())) {
-            tell(ar, "§7" + p.getName() + " is ready.");
+            notice(ar, "§7" + p.getName() + " is ready.");
             // the first one ready starts the time for the rest
             ar.lobbyUntilMs = Math.min(ar.lobbyUntilMs, clock.getAsLong() + settings().lobbySeconds() * 1000L);
         }
@@ -1074,14 +1074,14 @@ public final class RunManager {
         RoomType type = ar.run.layout().rooms().get(room).node().type();
         if (type == RoomType.REST && ar.run.checkpoint() != room) {
             ar.run.checkpoint(room);
-            tell(ar, "§aA quiet room. Anyone who falls will wake here.");
+            tip(ar, "§aA quiet room. Anyone who falls will wake here.", "§aA quiet room.");
             if (ar.holding && ar.banking.rest()) {
                 finds.bank(ar);
             }
         } else if (type == RoomType.TREASURE) {
             supplies.treasure(ar, p, room);
             if (ar.holding && ar.banking.treasure() && ar.treasureBanked.add(room)) {
-                tell(ar, "§aA treasure room: its cache keeps what you carry safe.");
+                tip(ar, "§aA treasure room: its cache keeps what you carry safe.", null);
                 finds.bank(ar);
             }
             if (ar.holding && ar.exits.contains(room) && ar.exitsShown.add(room)) {
@@ -1277,7 +1277,7 @@ public final class RunManager {
             if (boss) {
                 p.sendMessage("§6The guardian falls. The way to the vault is open.");
             } else if (m.room() == room) {
-                p.sendMessage("§aThe room is clear. The doors open.");
+                notice(p, "§aThe room is clear. The doors open.");
             }
         }
         RunRewards.Moment moment = clearedMoment(type, ar.planned.containsKey(room));
@@ -1332,7 +1332,7 @@ public final class RunManager {
         ar.hintAt.clear();
         for (Player p : online(ar)) {
             Member m = ar.run.member(p.getUniqueId());
-            double[] d = m.playing() ? wayOn(ar, m.room()) : null;
+            double[] d = m.playing() && tips(ar) == 2 ? wayOn(ar, m.room()) : null; // (a hint for the easier runs only)
             if (d == null) {
                 continue;
             }
@@ -1464,7 +1464,7 @@ public final class RunManager {
                 if (ar.run.addRevive(m.id(), STEP_MS, needed)) {
                     clearDowned(ar, d);
                     d.setHealth(Math.max(1.0, d.getAttribute(Attribute.MAX_HEALTH).getValue() * 0.3));
-                    tell(ar, "§a" + reviver.getName() + " brings " + d.getName() + " back up.");
+                    notice(ar, "§a" + reviver.getName() + " brings " + d.getName() + " back up.");
                     event(ar, reviver.getName() + " revived " + d.getName());
                 } else {
                     double done = (double) ar.run.member(m.id()).reviveMs() / needed;
@@ -1539,7 +1539,7 @@ public final class RunManager {
         }
         clearDowned(ar, down);
         down.setHealth(Math.max(1.0, down.getAttribute(Attribute.MAX_HEALTH).getValue() * 0.3));
-        tell(ar, "§a" + by.getName() + " brings " + down.getName() + " back up with " + with + ".");
+        notice(ar, "§a" + by.getName() + " brings " + down.getName() + " back up with " + with + ".");
         event(ar, by.getName() + " revived " + down.getName() + " with " + with);
         return true;
     }
@@ -1838,7 +1838,8 @@ public final class RunManager {
         if (look != null) {
             wayOutModel(ar, b[0], b[1], b[2], look);
         }
-        tell(ar, "§5A way out glimmers in the treasure room. §7Right-click it to leave alone, taking some of your finds.");
+        tip(ar, "§5A way out glimmers in the treasure room. §7Right-click it to leave alone, taking some of your finds.",
+                "§5A way out glimmers in the treasure room.");
     }
 
     /**
@@ -2062,6 +2063,7 @@ public final class RunManager {
 
     /** Sends a player to a character's saved return point, or the main world's spawn. */
     void sendBack(Player p, String charId) {
+        clocks.hide(p);
         Location to = files.returnPoint(p.getUniqueId(), charId);
         if (to == null) {
             to = Bukkit.getWorlds().get(0).getSpawnLocation();
@@ -2137,6 +2139,39 @@ public final class RunManager {
                 }
             });
         }
+    }
+
+    /**
+     * How much a run explains: 2 on the easiest difficulty (and runs without one), 1 on the next,
+     * 0 above: harder runs expect players to know the rooms.
+     */
+    static int tips(ActiveRun ar) {
+        int tier = ar.difficulty == null ? 1 : ar.difficulty.tier();
+        return Math.max(0, 3 - tier);
+    }
+
+    /** A room's explanation in chat: in full on easy runs, the short form on the next, a note on the action bar above. */
+    void tip(ActiveRun ar, String full, String brief) {
+        int tips = tips(ar);
+        if (tips == 2) {
+            tell(ar, full);
+        } else if (brief != null) {
+            if (tips == 1) {
+                tell(ar, brief);
+            } else {
+                notice(ar, brief);
+            }
+        }
+    }
+
+    /** A note on a player's action bar (fight and loot news that needs no chat line). */
+    static void notice(Player p, String legacy) {
+        p.sendActionBar(net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection().deserialize(legacy));
+    }
+
+    /** A note on the action bar of every member online. */
+    void notice(ActiveRun ar, String legacy) {
+        online(ar).forEach(p -> notice(p, legacy));
     }
 
     /** Whether a player plays as staff (their tools, or creative): such runs go on no board. */

@@ -206,7 +206,7 @@ class EventsTest {
     Fights.Encounter enc = ar.encounters.get(fight);
     int first = enc.alive.size();
     assertTrue(first > 0, "the first group comes at once");
-    assertEquals(1, a.getBossBars().size());
+    assertEquals(2, a.getBossBars().size(), "the hold's bar and the run's clock");
     killAll(enc);
     h.ticks(1);
     assertEquals(DungeonRun.Room.ACTIVE, ar.run.room(fight), "killing them all is not enough");
@@ -217,7 +217,7 @@ class EventsTest {
     h.ticks(1);
     assertTrue(h.said(a, "You held the room"));
     verify(h.mobs, atLeastOnce()).remove(any());
-    assertTrue(a.getBossBars().isEmpty());
+    assertEquals(1, a.getBossBars().size(), "only the run's clock");
     h.ticks(1);
     assertEquals(DungeonRun.Room.CLEARED, ar.run.room(fight));
   }
@@ -228,7 +228,7 @@ class EventsTest {
     PlayerMock a = h.player("Ann");
     RunManager.ActiveRun ar = h.enter(a, h.room(RoomType.COMBAT));
     h.ticks(1);
-    assertEquals(1, a.getBossBars().size());
+    assertEquals(2, a.getBossBars().size(), "the hold's bar and the run's clock");
     h.runs.end(ar, false, null);
     assertTrue(a.getBossBars().isEmpty());
   }
@@ -239,7 +239,7 @@ class EventsTest {
     PlayerMock a = h.player("Ann");
     h.enter(a, h.room(RoomType.COMBAT));
     h.ticks(1);
-    assertEquals(1, a.getBossBars().size());
+    assertEquals(2, a.getBossBars().size(), "the hold's bar and the run's clock");
     assertTrue(h.runs.leave(a));
     assertTrue(a.getBossBars().isEmpty());
   }
