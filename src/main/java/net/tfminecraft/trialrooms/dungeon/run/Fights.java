@@ -668,20 +668,10 @@ final class Fights {
             return true;
         }
         double full = maxHealth(mob);
-        BossDef.Phase phase = boss.crossed(mob.getHealth(), full, now);
-        if (phase != null) {
-            mob.setHealth(Math.min(full, Math.max(1, full * phase.at() / 100.0)));
-            int n = boss.phase() + 1;
-            enc.bar.name(Component.text(name + " - phase " + n));
-            runs.event(ar, "boss " + boss.def().id() + " phase " + n + " at " + (now - boss.startMs()) / 1000 + "s");
-            for (Player p : inRoom(ar, enc.room)) {
-                RunManager.notice(p, "§6" + name + " staggers, then fights on harder. §7(phase " + n + " of "
-                        + boss.def().phases().size() + ")");
-                p.playSound(mob.getLocation(), "minecraft:entity.ravager.roar", 1f, 0.8f);
-            }
-            if (phase.adds() > 0) {
-                spawnAdds(ar, enc, phase.adds());
-            }
+        phase(ar, enc, now);
+        if (boss.immune(now)) { // (its guard is up: a shimmer shows hits won't land)
+            runs.world().spawnParticle(org.bukkit.Particle.END_ROD, mob.getLocation().add(0, 1.5, 0), 12, 0.8, 1, 0.8,
+                    0.01);
         }
         enc.bar.progress((float) Math.max(0, Math.min(1, mob.getHealth() / full)));
         for (Player p : runs.online(ar)) {
@@ -933,6 +923,38 @@ final class Fights {
     /** Whether a run enemy's attack areas are marked on the ground: a boss, or a lower boss leading a room. */
     boolean marked(ActiveRun ar, Entity mob) {
         return ar.encounters.values().stream().anyMatch(enc -> mob.equals(enc.bossMob) || enc.leaders.contains(mob));
+    }
+
+    /** Starts a boss's next phase once its health has come down to it. */
+    private void phase(ActiveRun ar, Encounter enc, long now) {
+        BossFight boss = enc.boss;
+        LivingEntity mob = enc.bossMob;
+        String name = boss.def().name();
+        double full = maxHealth(mob);
+        BossDef.Phase phase = boss.crossed(mob.getHealth(), full, now);
+        if (phase != null) {
+            mob.setHealth(Math.min(full, Math.max(1, full * phase.at() / 100.0)));
+            int n = boss.phase() + 1;
+            enc.bar.name(Component.text(name + " - phase " + n));
+            runs.event(ar, "boss " + boss.def().id() + " phase " + n + " at " + (now - boss.startMs()) / 1000 + "s");
+            for (Player p : inRoom(ar, enc.room)) {
+                RunManager.notice(p, "§6" + name + " staggers, then fights on harder. §7(phase " + n + " of "
+                        + boss.def().phases().size() + ")");
+                p.playSound(mob.getLocation(), "minecraft:entity.ravager.roar", 1f, 0.8f);
+            }
+            if (phase.adds() > 0) {
+                spawnAdds(ar, enc, phase.adds());
+            }
+        }
+    }
+
+    /** A boss struck down to its next phase starts it now, not at the next step. */
+    void phaseNow(ActiveRun ar, Entity mob) {
+        for (Encounter enc : ar.encounters.values()) {
+            if (mob.equals(enc.bossMob) && enc.bossMob.isValid() && !enc.bossMob.isDead()) {
+                phase(ar, enc, clock.getAsLong());
+            }
+        }
     }
 
     /** How much of a hit a run mob takes: none from a boss between phases, less from a shielded elite. */

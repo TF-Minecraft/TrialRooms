@@ -653,9 +653,15 @@ class FightsTest {
     server.getScheduler().performTicks(2);
     verify(fx).hurt(eq(a), anyDouble(), eq(mob));
     assertEquals(1, enc.boss.mechanicHits());
-    // the next phase: held at its start and briefly immune; a hit can't take it past the phase after
-    mob.setHealth(10);
-    ticks(1);
+    // the next phase: a hit down to it starts it at once (not at the next step), held at its start and
+    // briefly immune; a hit can't take it past the phase after
+    runs.mobHurt(mob, a, 1);
+    server.getScheduler().performOneTick();
+    assertEquals(0, enc.boss.phase(), "a small hit is just a hit");
+    double toPhase = runs.damageCap(mob);
+    runs.mobHurt(mob, a, toPhase);
+    mob.setHealth(mob.getHealth() - toPhase);
+    server.getScheduler().performOneTick();
     assertEquals(1, enc.boss.phase());
     assertEquals(18, mob.getHealth(), 1e-9);
     assertEquals(0, runs.incomingFactor(mob));
@@ -704,12 +710,16 @@ class FightsTest {
     enc.telegraphs.add(new Fights.Active(new Telegraph(Telegraph.Kind.SLAM, a.getLocation().getX(), 65,
         a.getLocation().getZ(), 4, now.get(), now.get())));
     when(mob.isDead()).thenReturn(true);
+    int phaseThen = enc.boss.phase();
+    runs.fights().phaseNow(ar, mob); // (fallen before its phase could start: nothing to start)
     clearInvocations(fx);
     runs.fights().telegraphTick();
     assertTrue(enc.telegraphs.isEmpty());
     verify(fx, never()).hurt(any(), anyDouble(), any());
     when(mob.isDead()).thenReturn(false);
     when(mob.isValid()).thenReturn(false);
+    runs.fights().phaseNow(ar, mob);
+    assertEquals(phaseThen, enc.boss.phase());
     enc.telegraphs.add(new Fights.Active(new Telegraph(Telegraph.Kind.SLAM, a.getLocation().getX(), 65,
         a.getLocation().getZ(), 4, now.get(), now.get())));
     runs.fights().telegraphTick();

@@ -2413,6 +2413,10 @@ public final class RunManager {
         if (ar == null) {
             return;
         }
+        if (amount > 0 && amount >= fights.cap(ar, mob) - 1e-6) {
+            // struck down to its next phase: the phase starts once the hit has landed, not at the next step
+            plugin.getServer().getScheduler().runTask(plugin, () -> fights.phaseNow(ar, mob));
+        }
         fights.hurt(ar, mob, amount);
         if (by == null) {
             return;

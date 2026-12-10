@@ -185,6 +185,11 @@ public final class RunListener implements Listener {
     public void onEnemyStruck(EntityDamageEvent event) {
         if (enemyHurt(event) && (runs.incomingFactor(event.getEntity()) <= 0 || runs.damageCap(event.getEntity()) <= 0)) {
             event.setCancelled(true);
+            Player by = attacker(event);
+            if (by != null) { // (its guard is up: say so, so the hit isn't simply lost)
+                RunManager.notice(by, "§bIts guard is up: the blow glances off.");
+                by.playSound(event.getEntity().getLocation(), "minecraft:item.shield.block", 1f, 1f);
+            }
         }
     }
 

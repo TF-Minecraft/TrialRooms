@@ -205,6 +205,10 @@ class RunListenerTest {
     EntityDamageEvent immune = damage(mob, p, DamageCause.ENTITY_ATTACK, 10);
     l.onEnemyStruck(immune);
     assertTrue(immune.isCancelled());
+    verify(p).sendActionBar(any(net.kyori.adventure.text.Component.class)); // (the guard is up, and it says so)
+    EntityDamageEvent unseen = damage(mob, null, DamageCause.FIRE, 10);
+    l.onEnemyStruck(unseen);
+    assertTrue(unseen.isCancelled(), "no one to tell");
     when(runs.incomingFactor(mob)).thenReturn(0.4);
     when(runs.damageCap(mob)).thenReturn(Double.POSITIVE_INFINITY);
     EntityDamageEvent shielded = damage(mob, p, DamageCause.ENTITY_ATTACK, 10);
