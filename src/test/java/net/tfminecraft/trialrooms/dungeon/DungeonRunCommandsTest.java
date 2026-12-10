@@ -408,6 +408,7 @@ class DungeonRunCommandsTest {
     assertNull(m.loot().guns(), "no GunsAndGadgets here");
     assertNotNull(m.gear());
     assertNull(m.wayOut(), "nothing loaded in this module yet");
+    assertNull(m.markLook());
     assertEquals(Map.of(), m.sets());
     assertEquals(Map.of(), m.worth());
     assertFalse(m.enemy(mock(org.bukkit.entity.Entity.class, org.mockito.Mockito.RETURNS_DEEP_STUBS)), "no run's");
@@ -451,6 +452,7 @@ class DungeonRunCommandsTest {
       when(api.getCreator().getItemFromPath("ia.tfmc_dungeons:way_out"))
           .thenReturn(new org.bukkit.inventory.ItemStack(org.bukkit.Material.PAPER));
       assertNotNull(m.wayOut());
+      m.markLook(); // (a look asked of the loot, whatever it holds)
     }
     // the ally filter and its staff report
     DungeonCommand dc = new DungeonCommand(m);

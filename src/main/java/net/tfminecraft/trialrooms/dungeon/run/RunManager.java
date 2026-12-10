@@ -790,6 +790,9 @@ public final class RunManager {
             if (ar.run.state() != DungeonRun.State.FAILED) {
                 step(ar, now);
             }
+            if (ar.run.state() == DungeonRun.State.COMPLETE) {
+                stepOut(ar);
+            }
             DungeonRun.State state = ar.run.state();
             if (state != DungeonRun.State.RUNNING && state != DungeonRun.State.ENDED
                     && (now >= ar.finishAtMs || ar.run.present().isEmpty())) {
@@ -1707,14 +1710,60 @@ public final class RunManager {
         // its model stands in a barrier (so it can be clicked); without the model, a glowing block
         world().getBlockAt(b[0], b[1], b[2]).setType(look == null ? Material.CRYING_OBSIDIAN : Material.BARRIER, false);
         if (look != null) {
-            ar.extras.add(world().spawn(new Location(world(), b[0] + 0.5, b[1] + 0.5, b[2] + 0.5), org.bukkit.entity.ItemDisplay.class, d -> {
-                d.setItemStack(look);
-                d.setItemDisplayTransform(org.bukkit.entity.ItemDisplay.ItemDisplayTransform.FIXED);
-                d.setBrightness(new org.bukkit.entity.Display.Brightness(15, 15));
-                d.setPersistent(false);
-            }));
+            wayOutModel(ar, b[0], b[1], b[2], look);
         }
         tell(ar, "§5A way out glimmers in the treasure room. §7Right-click it to leave alone, taking some of your finds.");
+    }
+
+    /**
+     * A way out's model standing on a block's floor. Its model is made standing (base at the bottom),
+     * so it is shown as it is, with no item frame turn (which laid it on its side).
+     */
+    private void wayOutModel(ActiveRun ar, int x, int y, int z, ItemStack look) {
+        ar.extras.add(world().spawn(new Location(world(), x + 0.5, y + 0.5, z + 0.5), org.bukkit.entity.ItemDisplay.class, d -> {
+            d.setItemStack(look);
+            d.setItemDisplayTransform(org.bukkit.entity.ItemDisplay.ItemDisplayTransform.NONE);
+            d.setBrightness(new org.bukkit.entity.Display.Brightness(15, 15));
+            d.setPersistent(false);
+        }));
+    }
+
+    /** The vault's ways out, shown once the boss falls: step into one (or right-click by it) to leave. */
+    private void showVaultExits(ActiveRun ar) {
+        ItemStack look = wayOutLook.get();
+        if (look == null) {
+            return;
+        }
+        for (int room = 0; room < ar.run.layout().rooms().size(); room++) {
+            for (double[] e : ar.geo.markers(room, "exit")) {
+                wayOutModel(ar, (int) Math.floor(e[0]), (int) Math.floor(e[1]), (int) Math.floor(e[2]), look);
+            }
+        }
+    }
+
+    /** Whether a spot is within a distance of a won run's exit. */
+    private boolean nearExit(ActiveRun ar, Location l, double within) {
+        for (int room = 0; room < ar.run.layout().rooms().size(); room++) {
+            for (double[] e : ar.geo.markers(room, "exit")) {
+                if (Math.hypot(e[0] - l.getX(), e[2] - l.getZ()) <= within) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Members of a won run who stepped into a way out leave. (The step just before counts anyone
+     * outside the dungeon world as away, so those online here are all inside it.)
+     */
+    private void stepOut(ActiveRun ar) {
+        for (Player p : online(ar)) {
+            if (nearExit(ar, p.getLocation(), 1.0)) {
+                p.sendMessage("§6You leave the dungeon.");
+                leave(p);
+            }
+        }
     }
 
     /** The treasure room whose way out is at a block, or -1. */
@@ -1796,6 +1845,22 @@ public final class RunManager {
         return rewards == null ? new org.bukkit.inventory.ItemStack(org.bukkit.Material.PAPER) : rewards.icon(f);
     }
 
+    /** Every item in a rolled find. */
+    List<ItemStack> items(RunRewards.Find f) {
+        return rewards == null ? List.of() : rewards.items(f);
+    }
+
+    private java.util.function.Supplier<ItemStack> markLook = () -> null;
+
+    /** What dungeon marks look like on screens: an item with the mark's art; null for an emerald. */
+    public void markLook(java.util.function.Supplier<ItemStack> look) {
+        markLook = look;
+    }
+
+    ItemStack markLook() {
+        return markLook.get();
+    }
+
     /** Opens the finds screen: what a player carries and what is banked. */
     public void openFinds(Player p) {
         if (heldBy(p) == null) {
@@ -1862,14 +1927,9 @@ public final class RunManager {
         if (ar == null || ar.run.state() != DungeonRun.State.COMPLETE) {
             return false;
         }
-        Location l = p.getLocation();
-        for (int room = 0; room < ar.run.layout().rooms().size(); room++) {
-            for (double[] e : ar.geo.markers(room, "exit")) {
-                if (Math.hypot(e[0] - l.getX(), e[2] - l.getZ()) <= 2.5) {
-                    p.sendMessage("§6You leave the dungeon.");
-                    return leave(p);
-                }
-            }
+        if (nearExit(ar, p.getLocation(), 2.5)) {
+            p.sendMessage("§6You leave the dungeon.");
+            return leave(p);
         }
         return false;
     }
@@ -1899,8 +1959,13 @@ public final class RunManager {
     private void complete(ActiveRun ar) {
         ar.run.state(DungeonRun.State.COMPLETE);
         ar.finishAtMs = clock.getAsLong() + settings().finishSeconds() * 1000L;
-        tell(ar, "§6The vault is yours. §7Right-click by the exit to leave; everyone is sent back in "
+        tell(ar, "§6The vault is yours. §7Step into the way out to leave. Everyone is sent home in "
                 + settings().finishSeconds() + " seconds.");
+        showVaultExits(ar);
+        forPlaying(ar, "the win title", p -> p.showTitle(net.kyori.adventure.title.Title.title(
+                net.kyori.adventure.text.Component.text("Victory", net.kyori.adventure.text.format.NamedTextColor.GOLD),
+                net.kyori.adventure.text.Component.text("Step into the way out to leave",
+                        net.kyori.adventure.text.format.NamedTextColor.GRAY))));
         recordWin(ar);
         ar.securedParty = stayed(ar);
         ar.holding = false; // (what is found from now on is paid at once)

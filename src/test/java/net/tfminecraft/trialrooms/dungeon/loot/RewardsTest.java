@@ -694,6 +694,8 @@ public class RewardsTest {
       assertEquals(64, em.getAmount());
       assertEquals(1, r.icon(new RunRewards.Find(Moment.ELITE, 0, "x", 1, 0, false, List.of(), List.of(), true)).getAmount());
       assertEquals(org.bukkit.Material.PAPER, r.icon(RunRewards.Find.of(Moment.BOSS)).getType());
+      assertEquals(List.of(helm, helm), r.items(new RunRewards.Find(Moment.BOSS, 0, "x", 1, 0, true, List.of(new byte[] {1}),
+          List.of(new byte[] {1}), true)), "its gear, then its spoils");
       assertEquals(org.bukkit.Material.BUNDLE, r.icon(RunRewards.Find.spoils(1)).getType());
       // a drop of a known rarity is tagged with its value
       ItemStack iron = spy(new ItemStack(org.bukkit.Material.IRON_SWORD));

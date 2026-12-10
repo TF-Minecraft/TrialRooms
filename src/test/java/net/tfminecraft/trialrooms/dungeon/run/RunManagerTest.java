@@ -499,6 +499,23 @@ class RunManagerTest {
   }
 
   @Test
+  void findItemsAndTheMarkLookHaveDefaults() {
+    RunRewards.Find f = RunRewards.Find.of(RunRewards.Moment.BOSS);
+    runs.rewards(null);
+    assertEquals(List.of(), runs.items(f), "no rewards: no items");
+    runs.rewards(new RunRewards() {
+      @Override
+      public void reward(org.bukkit.entity.Player p, String recipe, int tier, RunRewards.Moment moment, java.util.UUID run) {
+      }
+    });
+    assertEquals(List.of(), runs.items(f), "rewards that can't read items: none");
+    assertNull(runs.markLook());
+    org.bukkit.inventory.ItemStack mark = new org.bukkit.inventory.ItemStack(org.bukkit.Material.PAPER);
+    runs.markLook(() -> mark);
+    assertSame(mark, runs.markLook());
+  }
+
+  @Test
   void reachingTheVaultUnderParGivesABetterVault() {
     rules = new RunRules(1, 3, "m.key", 1, 1, 0.5, 1, "", 0, 0, 0, 0, 10);
     List<String> vaults = new ArrayList<>();
@@ -515,10 +532,23 @@ class RunManagerTest {
         }
       }
     });
+    // the vault's way out stands where its exit is
+    org.bukkit.inventory.ItemStack look = new org.bukkit.inventory.ItemStack(org.bukkit.Material.PAPER);
+    runs.wayOutLook(() -> look);
+    org.bukkit.entity.ItemDisplay display = mock(org.bukkit.entity.ItemDisplay.class);
+    List<Location> stood = new ArrayList<>();
+    doAnswer(i -> {
+      stood.add(i.getArgument(0));
+      i.<java.util.function.Consumer<org.bukkit.entity.ItemDisplay>>getArgument(2).accept(display);
+      return display;
+    }).when(dungeon).spawn(any(Location.class), eq(org.bukkit.entity.ItemDisplay.class),
+        org.mockito.ArgumentMatchers.<java.util.function.Consumer<? super org.bukkit.entity.ItemDisplay>>any());
     PlayerMock a = player("Ann");
     runs.useGate(a, gates.add(main.getBlockAt(10, 69, 10), "delve"));
     win(a, 300_000);
     assertTrue(nextMatching(a, "Under par (10:00)!"));
+    assertFalse(stood.isEmpty());
+    verify(display, atLeastOnce()).setItemDisplayTransform(org.bukkit.entity.ItemDisplay.ItemDisplayTransform.NONE);
     runs.useGate(a, gates.add(main.getBlockAt(12, 69, 10), "delve"));
     win(a, 900_000);
     assertTrue(nextMatching(a, "Par was 10:00."));
@@ -1152,12 +1182,18 @@ class RunManagerTest {
     into(a, RoomType.VAULT);
     ticks(1);
     assertEquals(DungeonRun.State.COMPLETE, run.state());
-    a.teleport(at(geo.markers(room(RoomType.VAULT), "exit").getFirst()));
-    assertTrue(runs.tryExit(a));
+    assertTrue(nextMatching(a, "Step into the way out to leave"));
+    double[] ex = geo.markers(room(RoomType.VAULT), "exit").getFirst();
+    a.teleport(at(new double[] {ex[0] + 2, ex[1], ex[2]}));
+    ticks(1);
+    assertTrue(runs.inDungeonWorld(a), "by the way out is not in it");
+    assertTrue(runs.tryExit(a), "a right-click by it leaves");
     assertFalse(runs.inDungeonWorld(a));
     assertEquals(GameMode.SURVIVAL, a.getGameMode());
     assertFalse(runs.tryExit(a));
-    assertTrue(runs.leave(b));
+    b.teleport(at(ex));
+    ticks(1);
+    assertFalse(runs.inDungeonWorld(b), "stepping into it leaves");
     assertFalse(runs.leave(b));
     assertEquals(GameMode.SURVIVAL, b.getGameMode());
     ticks(1);

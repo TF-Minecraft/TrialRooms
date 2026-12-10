@@ -182,6 +182,7 @@ public final class DungeonModule {
                             plugin.getLogger()));
             runs.rewards(rewards);
             runs.wayOutLook(this::wayOut);
+            runs.markLook(this::markLook);
             startGear(new net.tfminecraft.trialrooms.dungeon.gear.MythicStats());
         } else {
             plugin.getLogger().warning("[dungeons] dungeon loot is off: it needs MMOItems and AdvancedCrafting");
@@ -283,6 +284,11 @@ public final class DungeonModule {
     /** What ways out look like, or null without the look. */
     org.bukkit.inventory.ItemStack wayOut() {
         return lootKit == null ? null : loot.look(lootKit.looks() + "way_out");
+    }
+
+    /** What dungeon marks look like, or null without the look. */
+    org.bukkit.inventory.ItemStack markLook() {
+        return lootKit == null ? null : loot.look(lootKit.looks() + "dungeon_mark");
     }
 
     Map<String, net.tfminecraft.trialrooms.dungeon.gear.GearSet> sets() {

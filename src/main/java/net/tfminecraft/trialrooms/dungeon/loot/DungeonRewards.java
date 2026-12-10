@@ -362,6 +362,14 @@ public final class DungeonRewards implements RunRewards, LockerExtras {
     }
 
     @Override
+    public List<ItemStack> items(Find f) {
+        List<ItemStack> out = new java.util.ArrayList<>();
+        f.gear().forEach(g -> out.add(lockers.decode(g)));
+        f.spoils().forEach(s -> out.add(lockers.decode(s)));
+        return out;
+    }
+
+    @Override
     public ItemStack icon(Find f) {
         if (!f.gear().isEmpty()) {
             return lockers.decode(f.gear().get(0));

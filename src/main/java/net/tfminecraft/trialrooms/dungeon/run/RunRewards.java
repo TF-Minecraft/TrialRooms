@@ -89,6 +89,11 @@ public interface RunRewards {
         return new ItemStack(find.moment() == null ? Material.BUNDLE : Material.PAPER);
     }
 
+    /** Every item a rolled find holds (its gear, then its spoils); none when there is no reader. */
+    default List<ItemStack> items(Find find) {
+        return List.of();
+    }
+
     /** The value of a dungeon item (a worn piece), or 0 when it says none. */
     default int value(ItemStack item) {
         return 0;
