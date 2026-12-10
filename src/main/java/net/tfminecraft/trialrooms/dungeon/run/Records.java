@@ -61,6 +61,32 @@ public final class Records {
     private final Map<String, Map<String, Long>> bests = new TreeMap<>();
     /** Each leader's last party name, by their uuid. */
     private final Map<String, String> lastNames = new TreeMap<>();
+    /** Each character's dungeon totals, by character id. */
+    private final Map<String, Lifetime> lifetimes = new TreeMap<>();
+
+    /** A character's dungeon totals over every run they played. */
+    public record Lifetime(long runs, long wins, long kills, long dealt, long taken, long downs, long revives) {
+
+        public static final Lifetime NONE = new Lifetime(0, 0, 0, 0, 0, 0, 0);
+
+        Lifetime plus(Lifetime o) {
+            return new Lifetime(runs + o.runs, wins + o.wins, kills + o.kills, dealt + o.dealt, taken + o.taken,
+                    downs + o.downs, revives + o.revives);
+        }
+
+        String line() {
+            return runs + "," + wins + "," + kills + "," + dealt + "," + taken + "," + downs + "," + revives;
+        }
+
+        static Lifetime parse(String line) {
+            String[] v = line.split(",");
+            if (v.length != 7) {
+                throw new NumberFormatException(line);
+            }
+            return new Lifetime(Long.parseLong(v[0]), Long.parseLong(v[1]), Long.parseLong(v[2]), Long.parseLong(v[3]),
+                    Long.parseLong(v[4]), Long.parseLong(v[5]), Long.parseLong(v[6]));
+        }
+    }
 
     public Records(File file, Logger log) {
         this.file = file;
@@ -100,6 +126,25 @@ public final class Records {
             }
             bests.put(key, times);
         }
+        for (String line : all.getStringList("lifetime")) {
+            int at = line.lastIndexOf('=');
+            try {
+                lifetimes.put(line.substring(0, Math.max(0, at)), Lifetime.parse(line.substring(at + 1)));
+            } catch (NumberFormatException e) {
+                log.warning("[dungeons] skipped broken dungeon totals in records.yml: " + line);
+            }
+        }
+    }
+
+    /** A character's dungeon totals (zeros before their first run). */
+    public Lifetime lifetime(String character) {
+        return lifetimes.getOrDefault(character, Lifetime.NONE);
+    }
+
+    /** Adds a finished run to each of its characters' totals, and saves once. */
+    public void addLifetimes(Map<String, Lifetime> runs) {
+        runs.forEach((character, run) -> lifetimes.merge(character, run, Lifetime::plus));
+        save();
     }
 
     private void load(ConfigurationSection y, Map<String, List<Clear>> into) {
@@ -219,6 +264,7 @@ public final class Records {
         lastNames.forEach((id, name) -> y.set("last-names." + id, name));
         bests.forEach((key, times) -> y.set("bests." + key,
                 times.entrySet().stream().map(e -> e.getKey() + "=" + e.getValue()).toList()));
+        y.set("lifetime", lifetimes.entrySet().stream().map(e -> e.getKey() + "=" + e.getValue().line()).toList());
         try {
             Files.createDirectories(file.getParentFile().toPath());
             Path tmp = file.toPath().resolveSibling(file.getName() + ".tmp");

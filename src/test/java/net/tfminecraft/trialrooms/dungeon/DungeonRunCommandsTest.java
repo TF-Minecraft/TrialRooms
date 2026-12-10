@@ -241,6 +241,11 @@ class DungeonRunCommandsTest {
     verify(p).sendMessage("§6plain: §7no clears yet");
     c.run(console, new String[] {"claim"});
     verify(console).sendMessage("§cOnly players have things waiting for them.");
+    when(runs.totals(p)).thenReturn(List.of("§6Your dungeon totals"));
+    c.run(p, new String[] {"stats"});
+    verify(p).sendMessage("§6Your dungeon totals");
+    c.run(console, new String[] {"stats"});
+    verify(console).sendMessage("§cOnly players have dungeon totals.");
 
     c.run(p, new String[] {"locker"});
     verify(p).sendMessage("§cDungeon lockers are off.");

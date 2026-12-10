@@ -127,6 +127,10 @@ public final class RunManager {
         final Set<Entity> extras = new HashSet<>();
         /** Damage each player dealt to the run's enemies, for the run log. */
         final Map<UUID, Double> damage = new HashMap<>();
+        /** Kills, damage taken, falls and revives of each member. */
+        final RunStats stats = new RunStats();
+        /** How long the run took to the vault (-1 until it gets there). */
+        long tookMs = -1;
         double healthFactor = 1;
         /** Fight budget multiplier for the party's size. */
         double enemyFactor = 1;
@@ -1449,6 +1453,7 @@ public final class RunManager {
                     + (ar.run.lives() > 0 ? ": in " + settings().aloneBleedOutSeconds()
                     + " seconds a shared life brings you back." : ", with no lives left."));
         }
+        ar.stats.of(p.getUniqueId()).downs++;
         tell(ar, "§c" + p.getName() + " is down!");
         event(ar, p.getName() + " went down");
         return true;
@@ -1477,6 +1482,7 @@ public final class RunManager {
                 if (ar.run.addRevive(m.id(), STEP_MS, needed)) {
                     clearDowned(ar, d);
                     d.setHealth(Math.max(1.0, d.getAttribute(Attribute.MAX_HEALTH).getValue() * 0.3));
+                    ar.stats.of(reviver.getUniqueId()).revives++;
                     notice(ar, "§a" + reviver.getName() + " brings " + d.getName() + " back up.");
                     event(ar, reviver.getName() + " revived " + d.getName());
                 } else {
@@ -2115,6 +2121,7 @@ public final class RunManager {
         // the boss fell: what each member here carries and banked comes home
         forPlaying(ar, "the finds", p -> finds.payout(ar, p, 1, true, ""));
         long took = clock.getAsLong() - ar.openedMs;
+        ar.tookMs = took;
         boolean underPar = ar.rules.par() > 0 && took <= ar.rules.par() * 60_000;
         if (ar.rules.par() > 0) {
             tell(ar, underPar ? "§a✦ Under par (" + Records.time((long) (ar.rules.par() * 60_000))
@@ -2347,6 +2354,19 @@ public final class RunManager {
         if (ar.lobbyRoom >= 0) {
             new ArrayList<>(ar.insurePaid.keySet()).forEach(id -> finds.refund(ar, id)); // (the doors never opened)
         }
+        // a run that got going (not a stop) gets its summary and counts for everyone's totals
+        boolean counts = !stop && ar.lobbyRoom < 0 && !ar.party.isEmpty();
+        List<String> summary = counts ? ar.stats.summary(ar.tookMs >= 0 ? ar.tookMs : clock.getAsLong() - ar.openedMs,
+                outcome == DungeonRun.State.COMPLETE ? "§aCleared" : outcome == DungeonRun.State.FAILED ? "§cFailed"
+                        : "§7Ended", ar.party, ar.damage) : List.of();
+        if (counts && records != null) {
+            Map<String, Records.Lifetime> totals = new HashMap<>();
+            for (Member m : ar.run.members()) {
+                totals.put(m.characterId(), ar.stats.lifetime(m.id(), outcome == DungeonRun.State.COMPLETE,
+                        ar.damage.getOrDefault(m.id(), 0.0)));
+            }
+            records.addLifetimes(totals);
+        }
         for (Member m : ar.run.members()) {
             byPlayer.remove(m.id(), ar);
             Player p = Bukkit.getPlayer(m.id());
@@ -2354,6 +2374,7 @@ public final class RunManager {
                 if (reason != null) {
                     p.sendMessage(reason);
                 }
+                summary.forEach(p::sendMessage);
                 // what they banked comes home by the difficulty's rules; a fault (a stop) loses nothing
                 finds.payout(ar, p, keep, stop, why);
                 ar.downedAt.remove(m.id());
@@ -2391,10 +2412,40 @@ public final class RunManager {
 
     /** A mob died: forget it right away (the step also catches mobs that vanish other ways). */
     public void mobDied(Entity mob) {
+        mobDied(mob, null);
+    }
+
+    /** As {@link #mobDied(Entity)}, and a run member who struck the killing blow gets the kill. */
+    public void mobDied(Entity mob, Player killer) {
         ActiveRun ar = byMob.remove(mob.getUniqueId());
-        if (ar != null) {
-            fights.died(ar, mob);
+        if (ar == null) {
+            return;
         }
+        if (killer != null && byPlayer.get(killer.getUniqueId()) == ar) {
+            ar.stats.of(killer.getUniqueId()).kills++;
+        }
+        fights.died(ar, mob);
+    }
+
+    /** A run member took damage (counted for the run's summary). */
+    public void playerHurt(Player p, double amount) {
+        ActiveRun ar = byPlayer.get(p.getUniqueId());
+        if (ar != null) {
+            ar.stats.of(p.getUniqueId()).taken += amount;
+        }
+    }
+
+    /** A player's dungeon totals on their current character, as chat lines. */
+    public List<String> totals(Player p) {
+        String character = characters.activeCharacterId(p);
+        if (records == null || character == null) {
+            return List.of("§cNo dungeon totals to show.");
+        }
+        Records.Lifetime t = records.lifetime(character);
+        return List.of("§6Your dungeon totals §7(this character)",
+                "§7Runs §f" + t.runs() + " §7· cleared §f" + t.wins(),
+                "§7Kills §f" + t.kills() + " §7· damage dealt §f" + t.dealt() + " §7· taken §f" + t.taken(),
+                "§7Falls §f" + t.downs() + " §7· revives §f" + t.revives());
     }
 
     // ------------------------------------------------------------------ fight hooks
@@ -2499,7 +2550,9 @@ public final class RunManager {
         for (Member m : r.members()) {
             b.append(sep).append("{\"player\":\"").append(m.id()).append("\",\"character\":\"")
                     .append(esc(m.characterId())).append("\",\"status\":\"").append(m.status())
-                    .append("\",\"damage\":").append(Math.round(ar.damage.getOrDefault(m.id(), 0.0))).append("}");
+                    .append("\",\"damage\":").append(Math.round(ar.damage.getOrDefault(m.id(), 0.0)))
+                    .append(",\"kills\":").append(ar.stats.get(m.id()).kills)
+                    .append(",\"taken\":").append(Math.round(ar.stats.get(m.id()).taken)).append("}");
             sep = ",";
         }
         return b.append("]}").toString();

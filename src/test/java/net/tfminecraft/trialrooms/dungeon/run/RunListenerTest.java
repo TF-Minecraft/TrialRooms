@@ -421,7 +421,19 @@ class RunListenerTest {
     l.onMobDeath(run);
     assertTrue(drops.isEmpty());
     assertEquals(0, run.getDroppedExp());
-    verify(runs).mobDied(mob);
+    verify(runs).mobDied(mob, null);
+  }
+
+  @Test
+  void whatRunMembersTakeIsCounted() {
+    Player p = player();
+    l.onPlayerHurtDone(damage(p, null, DamageCause.FALL, 4));
+    verify(runs, never()).playerHurt(any(), anyDouble());
+    when(runs.inDungeonWorld(p)).thenReturn(true);
+    l.onPlayerHurtDone(damage(p, null, DamageCause.FALL, 4));
+    verify(runs).playerHurt(p, 4);
+    l.onPlayerHurtDone(damage(mock(LivingEntity.class), null, DamageCause.FALL, 4));
+    verify(runs, times(1)).playerHurt(any(), anyDouble());
   }
 
   @Test

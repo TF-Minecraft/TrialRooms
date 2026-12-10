@@ -490,6 +490,64 @@ class RunManagerTest {
     assertNull(clockOf(a), "gone with the run");
   }
 
+  @Test
+  void runsCountKillsDamageFallsAndRevivesAndAddThemToEachCharactersTotals() {
+    PlayerMock a = player("Ann");
+    PlayerMock b = player("Bo");
+    assertEquals(List.of("§cNo dungeon totals to show."), runs.totals(a), "records off");
+    Records records = new Records(temp.resolve("records.yml").toFile(), Logger.getLogger("t"));
+    runs.records(records);
+    characterOf.remove("Cy");
+    assertEquals(List.of("§cNo dungeon totals to show."), runs.totals(server.addPlayer("Cy")), "no character");
+    when(chars.partyLeader(a)).thenReturn(a.getUniqueId());
+    when(chars.partyMembers(a)).thenReturn(List.of(a.getUniqueId(), b.getUniqueId()));
+    runs.useGate(a, gates.add(main.getBlockAt(10, 69, 10), "delve"));
+    assertTrue(runs.nameParty(a, "Frost Wolves"));
+    RunManager.ActiveRun ar = only();
+    into(a, RoomType.COMBAT);
+    ticks(settings.countdownSeconds() * 2 + 2);
+    Entity first = spawned.getFirst();
+    runs.mobHurt(first, a, 40);
+    runs.mobDied(first, a);
+    runs.mobDied(spawned.get(1 % spawned.size()), player("Stranger")); // (not in the run: no kill)
+    runs.playerHurt(a, 6.4);
+    runs.playerHurt(player("Outsider"), 3);
+    runs.down(b);
+    ticks(1);
+    a.teleport(b.getLocation());
+    a.setSneaking(true);
+    ticks(settings.reviveSeconds() * 2);
+    assertFalse(runs.isDowned(b));
+    now.addAndGet(75_000);
+    while (a.nextMessage() != null) {
+      // (what came before)
+    }
+    runs.end(ar, false, null);
+    assertTrue(nextMatching(a, "Ann§7: §f1§7 kill, §f40§7 dealt, §f6§7 taken, §f1§7 revive"), "the summary");
+    String bo;
+    boolean boLine = false;
+    while ((bo = b.nextMessage()) != null) {
+      boLine |= bo.contains("Bo§7: §f0§7 kills, §f0§7 dealt, §f0§7 taken, §f1§7 fall");
+    }
+    assertTrue(boLine);
+    assertEquals(new Records.Lifetime(1, 0, 1, 40, 6, 0, 1), records.lifetime("char-Ann"));
+    assertEquals(new Records.Lifetime(1, 0, 0, 0, 0, 1, 0), records.lifetime("char-Bo"));
+    assertEquals(List.of("§6Your dungeon totals §7(this character)", "§7Runs §f1 §7· cleared §f0",
+        "§7Kills §f1 §7· damage dealt §f40 §7· taken §f6", "§7Falls §f0 §7· revives §f1"), runs.totals(a));
+    assertTrue(Files.exists(temp.resolve("records.yml")));
+
+    // a stop is no run of theirs: no summary, nothing added
+    now.addAndGet(RunManager.NAME_MS);
+    runs.useGate(a, gates.all().getFirst());
+    assertTrue(runs.nameParty(a, "Frost Wolves"));
+    while (a.nextMessage() != null) {
+      // (the way in)
+    }
+    runs.end(only(), true, true, null);
+    assertFalse(nextMatching(a, "Run summary"));
+    assertEquals(1, records.lifetime("char-Ann").runs());
+  }
+
   static org.bukkit.inventory.ItemStack mapOf(PlayerMock p) {
     for (org.bukkit.inventory.ItemStack i : p.getInventory().getContents()) {
       if (DungeonMap.is(i)) {

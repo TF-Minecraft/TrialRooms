@@ -72,6 +72,23 @@ public class RecordsTest {
   }
 
   @Test
+  void eachCharacterKeepsTheirDungeonTotals() throws Exception {
+    File f = temp.resolve("records.yml").toFile();
+    Files.writeString(f.toPath(), """
+        lifetime: ["char-a=1,1,10,500,40,1,0", "char-b=1,2", "char-c=x,0,0,0,0,0,0"]
+        """);
+    Records r = new Records(f, Logger.getLogger("t"));
+    assertEquals(new Records.Lifetime(1, 1, 10, 500, 40, 1, 0), r.lifetime("char-a"));
+    assertEquals(Records.Lifetime.NONE, r.lifetime("char-b"), "broken lines are skipped");
+    assertEquals(Records.Lifetime.NONE, r.lifetime("char-c"));
+    r.addLifetimes(java.util.Map.of("char-a", new Records.Lifetime(1, 0, 5, 100, 60, 2, 3),
+        "char-d", new Records.Lifetime(1, 0, 1, 2, 3, 4, 5)));
+    Records again = new Records(f, Logger.getLogger("t"));
+    assertEquals(new Records.Lifetime(2, 1, 15, 600, 100, 3, 3), again.lifetime("char-a"), "added and saved");
+    assertEquals(new Records.Lifetime(1, 0, 1, 2, 3, 4, 5), again.lifetime("char-d"));
+  }
+
+  @Test
   void oldBoardsMergeAndBrokenRecordsAreSkipped() throws Exception {
     File f = temp.resolve("records.yml").toFile();
     StringBuilder solo = new StringBuilder();

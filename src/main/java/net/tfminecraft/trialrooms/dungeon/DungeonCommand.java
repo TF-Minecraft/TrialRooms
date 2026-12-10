@@ -27,15 +27,15 @@ import net.tfminecraft.trialrooms.dungeon.run.RunManager;
 public final class DungeonCommand {
 
     static final String USAGE = "§eUsage: /tr dungeon <map|preview|start> <recipe> [seed] | clear | reload | runs"
-            + " | end <run> | rooms <run> | allies | gate <add <recipe>|remove|list> | leave | ready"
+            + " | end <run> | rooms <run> | allies | gate <add <recipe>|remove|list> | leave | ready | top <dungeon> | stats"
             + " | locker [give <player>] | supplies [give <player> <supply> [amount]] | loot <player> [tier] [rarity|any] [item|gem] | marks <player> <amount>"
             + " | finds | insure | losses <player> | restore <player> <id> | mobtest <mob> [tier] [leader] | attacks";
     static final List<String> SUBCOMMANDS = List.of("map", "preview", "start", "clear", "reload", "runs", "end",
-            "rooms", "allies", "gate", "leave", "ready", "name", "locker", "supplies", "loot", "marks", "claim", "top", "finds", "insure", "sets",
+            "rooms", "allies", "gate", "leave", "ready", "name", "locker", "supplies", "loot", "marks", "claim", "top", "stats", "finds", "insure", "sets",
             "mobtest", "attacks",
             "losses", "restore");
     /** What players without the staff permission may use. */
-    public static final List<String> PLAYER_SUBCOMMANDS = List.of("leave", "ready", "name", "locker", "supplies", "claim", "top",
+    public static final List<String> PLAYER_SUBCOMMANDS = List.of("leave", "ready", "name", "locker", "supplies", "claim", "top", "stats",
             "sets", "finds", "insure");
 
     private final DungeonModule module;
@@ -66,6 +66,13 @@ public final class DungeonCommand {
             }
             case "claim" -> claim(sender);
             case "top" -> top(sender, args);
+            case "stats" -> {
+                if (sender instanceof Player p) {
+                    module.runs().totals(p).forEach(p::sendMessage);
+                } else {
+                    sender.sendMessage("§cOnly players have dungeon totals.");
+                }
+            }
             case "locker" -> locker(sender, args);
             case "supplies" -> supplies(sender, args);
             case "loot" -> loot(sender, args);

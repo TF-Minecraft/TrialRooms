@@ -231,6 +231,14 @@ public final class RunListener implements Listener {
         }
     }
 
+    /** Counts what run members took, for the run's summary. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPlayerHurtDone(EntityDamageEvent event) {
+        if (event.getEntity() instanceof Player p && runs.inDungeonWorld(p)) {
+            runs.playerHurt(p, event.getFinalDamage());
+        }
+    }
+
     /** Summons and other spawns inside a run are cleaned up with it. */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onSpawn(org.bukkit.event.entity.CreatureSpawnEvent event) {
@@ -372,7 +380,7 @@ public final class RunListener implements Listener {
             // No loot from run mobs until dungeon loot joins the act system.
             event.getDrops().clear();
             event.setDroppedExp(0);
-            runs.mobDied(event.getEntity());
+            runs.mobDied(event.getEntity(), event.getEntity().getKiller());
         }
     }
 
