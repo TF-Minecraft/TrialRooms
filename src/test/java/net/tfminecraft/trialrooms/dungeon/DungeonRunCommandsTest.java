@@ -186,6 +186,14 @@ class DungeonRunCommandsTest {
     verify(p).sendMessage("§aYou are ready.");
     c.run(console, new String[] {"ready"});
     verify(console).sendMessage(startsWith("§cThere is nothing to get ready for"));
+    c.run(p, new String[] {"name"});
+    c.run(console, new String[] {"name", "Frost"});
+    c.run(p, new String[] {"name", "Frost", "Wolves"});
+    verify(p, times(2)).sendMessage("§cNo gate is waiting for your party's name.");
+    verify(console).sendMessage("§cNo gate is waiting for your party's name.");
+    when(runs.nameParty(p, "Frost Wolves")).thenReturn(true);
+    c.run(p, new String[] {"name", "Frost", "Wolves"});
+    verify(p, times(2)).sendMessage("§cNo gate is waiting for your party's name.");
     c.run(p, new String[] {"claim"});
     verify(runs).claim(p);
     // leaderboards
@@ -201,26 +209,36 @@ class DungeonRunCommandsTest {
     RecipeLoader.Entry plain = mock(RecipeLoader.Entry.class);
     when(plain.difficulties()).thenReturn(List.of());
     when(module.recipes()).thenReturn(new java.util.TreeMap<>(Map.of("delve", laddered, "plain", plain)));
-    records.add("delve", "hard", 2, new net.tfminecraft.trialrooms.dungeon.run.Records.Clear(90_000, List.of("Ann", "Bo"), 0));
+    when(runs.week()).thenReturn("2026-W50");
+    records.add("delve", "hard", new net.tfminecraft.trialrooms.dungeon.run.Records.Clear(90_000, List.of("Ann", "Bo"), 0),
+        "2026-W50");
+    records.add("delve", "hard", new net.tfminecraft.trialrooms.dungeon.run.Records.Clear(95_000, List.of("Cy"), 0, "Lone Wolf"),
+        "2026-W49");
     c.run(p, new String[] {"top"});
-    verify(p).sendMessage(startsWith("§eUsage: /tr dungeon top <dungeon> [difficulty] [party size]. §7Dungeons: delve, plain"));
+    verify(p).sendMessage(startsWith("§eUsage: /tr dungeon top <dungeon> [difficulty] [week]. §7Dungeons: delve, plain"));
     c.run(p, new String[] {"top", "nowhere"});
     verify(p).sendMessage("§cNo dungeon nowhere.");
     c.run(p, new String[] {"top", "delve"});
-    verify(p).sendMessage("§fHard: §71:30 party of 2");
+    verify(p).sendMessage("§fHard: §71:30 Ann, Bo");
     c.run(p, new String[] {"top", "plain"});
     verify(p).sendMessage("§fBest: §7no clears yet");
     c.run(p, new String[] {"top", "delve", "easy"});
     verify(p).sendMessage("§cdelve has no difficulty easy.");
-    c.run(p, new String[] {"top", "delve", "hard", "two"});
-    verify(p).sendMessage("§cA party size is a number.");
-    c.run(p, new String[] {"top", "delve", "hard", "2"});
-    verify(p).sendMessage("§6delve, Hard, party of 2");
-    verify(p).sendMessage(startsWith("§f1. 1:30 §7Ann, Bo ("));
+    List<net.kyori.adventure.text.Component> lines = new java.util.ArrayList<>();
+    doAnswer(i -> lines.add(i.getArgument(0))).when(p).sendMessage(any(net.kyori.adventure.text.Component.class));
     c.run(p, new String[] {"top", "delve", "hard"});
-    verify(p).sendMessage("§6delve, Hard, solo: §7no clears yet");
+    verify(p).sendMessage("§6delve, Hard");
+    var text = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText();
+    assertTrue(text.serialize(lines.get(0)).startsWith("1. 1:30 Ann, Bo ("));
+    assertTrue(text.serialize(lines.get(1)).startsWith("2. 1:35 Lone Wolf ("), "a party by its name");
+    assertEquals("Party: Cy", text.serialize(lines.get(1).hoverEvent().value() instanceof net.kyori.adventure.text.Component h ? h
+        : net.kyori.adventure.text.Component.empty()), "its members on hover");
+    c.run(p, new String[] {"top", "delve", "hard", "week"});
+    verify(p).sendMessage("§6delve, Hard, this week: §7no clears yet");
+    c.run(p, new String[] {"top", "delve", "hard", "other"});
+    verify(p, times(2)).sendMessage("§6delve, Hard");
     c.run(p, new String[] {"top", "plain", "any"});
-    verify(p).sendMessage("§6plain, solo: §7no clears yet");
+    verify(p).sendMessage("§6plain: §7no clears yet");
     c.run(console, new String[] {"claim"});
     verify(console).sendMessage("§cOnly players have things waiting for them.");
 

@@ -84,6 +84,21 @@ class RunListenerTest {
   }
 
   @Test
+  void aLeaderAskedForAPartyNameTypesItInChat() {
+    var p = server.addPlayer("Ann");
+    var chat = mock(io.papermc.paper.event.player.AsyncChatEvent.class);
+    when(chat.getPlayer()).thenReturn(p);
+    when(chat.message()).thenReturn(net.kyori.adventure.text.Component.text("Frost Wolves"));
+    l.onChat(chat);
+    verify(chat, never()).setCancelled(true);
+    when(runs.awaitingName(p)).thenReturn(true);
+    l.onChat(chat);
+    verify(chat).setCancelled(true);
+    server.getScheduler().performOneTick();
+    verify(runs).nameParty(p, "Frost Wolves");
+  }
+
+  @Test
   void findsTheAttackingPlayer() {
     Player p = player();
     LivingEntity victim = mock(LivingEntity.class);

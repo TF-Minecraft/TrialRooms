@@ -371,6 +371,19 @@ public final class RunListener implements Listener {
         }
     }
 
+    /** A leader asked for their party's name: their next chat line is the name, not chat. */
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onChat(io.papermc.paper.event.player.AsyncChatEvent event) {
+        Player p = event.getPlayer();
+        if (!runs.awaitingName(p)) {
+            return;
+        }
+        event.setCancelled(true);
+        String text = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+                .serialize(event.message());
+        plugin.getServer().getScheduler().runTask(plugin, () -> runs.nameParty(p, text));
+    }
+
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         // (before RPCharacters saves the character at HIGHEST: what a logout costs is in that save)

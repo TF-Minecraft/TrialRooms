@@ -163,8 +163,10 @@ public final class RunManager {
         double spoilHours;
         /** Hours of play the run's cleared rooms have earned so far (paid as real time allows). */
         double dueHours;
-        /** Whether the run counts for the leaderboards (a gate run, not a staff start). */
+        /** Whether the run counts for the leaderboards (a gate run, not a staff start, no staff or creative play). */
         boolean ranked;
+        /** The party's name on the leaderboards ("" for none). */
+        String partyName = "";
         /** Who entered the run, by display name, for the leaderboards and trophies. */
         final Map<UUID, String> party = new LinkedHashMap<>();
         /** This week's affixes on this run, and their numbers. */
@@ -468,8 +470,76 @@ public final class RunManager {
 
     // ------------------------------------------------------------------ entering
 
-    /** A player used a gate block: a dungeon with difficulties asks which first. */
+    /** A party name given at a gate, and when. */
+    record Named(String name, long atMs) {
+    }
+
+    /** How long a name given at a gate stays good for opening it. */
+    static final long NAME_MS = 120_000;
+    /** A leader asked for a party name: the gate they used, and when. */
+    record Asked(GateStore.Gate gate, long atMs) {
+    }
+
+    /** Leaders asked for a party name (read from chat threads too). */
+    private final Map<UUID, Asked> askedName = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<UUID, Named> named = new HashMap<>();
+
+    /** Whether a player was asked for their party's name (their next chat line is it). */
+    public boolean awaitingName(Player p) {
+        Asked a = askedName.get(p.getUniqueId());
+        return a != null && clock.getAsLong() - a.atMs() < NAME_MS;
+    }
+
+    /** A name for the leaderboards: 3 to 24 letters, digits and spaces; null when it is not one. */
+    static String partyName(String text) {
+        String name = text.trim().replaceAll("\\s+", " ");
+        return name.matches("[A-Za-z0-9 ]{3,24}") ? name : null;
+    }
+
+    /** The leader names their party: the gate they used opens. Returns false when nobody asked. */
+    public boolean nameParty(Player p, String text) {
+        if (!awaitingName(p)) {
+            return false;
+        }
+        GateStore.Gate gate = askedName.get(p.getUniqueId()).gate();
+        String name = partyName(text);
+        if (name == null) {
+            p.sendMessage("§cA party name has 3 to 24 letters, numbers and spaces. Type another.");
+            return true;
+        }
+        askedName.remove(p.getUniqueId());
+        named.put(p.getUniqueId(), new Named(name, clock.getAsLong()));
+        records.lastName(p.getUniqueId(), name);
+        p.sendMessage("§7Your party goes on the boards as §f" + name + "§7.");
+        useGate(p, gate);
+        return true;
+    }
+
+    /** Asks a leader for their party's name before the gate opens (once more each time). */
+    private boolean askName(Player p, GateStore.Gate gate) {
+        UUID leader = characters.partyLeader(p);
+        Named given = named.get(p.getUniqueId());
+        if (records == null || inRun(p) || leader != null && !leader.equals(p.getUniqueId())
+                || given != null && clock.getAsLong() - given.atMs() < NAME_MS) {
+            return false;
+        }
+        askedName.put(p.getUniqueId(), new Asked(gate, clock.getAsLong()));
+        Component ask = Component.text("Name your party for the leaderboards: type it in chat.", NamedTextColor.GOLD);
+        String last = records.lastName(p.getUniqueId());
+        if (last != null) {
+            ask = ask.append(Component.text(" [" + last + "]", NamedTextColor.AQUA)
+                    .clickEvent(ClickEvent.runCommand("/tr dungeon name " + last))
+                    .hoverEvent(HoverEvent.showText(Component.text("Use your last name again"))));
+        }
+        p.sendMessage(ask);
+        return true;
+    }
+
+    /** A player used a gate block: their party is named first, then a dungeon with difficulties asks which. */
     public void useGate(Player p, GateStore.Gate gate) {
+        if (askName(p, gate)) {
+            return;
+        }
         RecipeLoader.Entry entry = module.recipes().get(gate.recipe());
         if (entry != null && !entry.difficulties().isEmpty() && !inRun(p)) {
             new DifficultyMenu(this, plugin, p, gate, entry).open();
@@ -619,7 +689,9 @@ public final class RunManager {
                     placer.originY(), placer.originZ());
             ActiveRun ar = new ActiveRun(run, geo, placer, kit, rules, leader.getUniqueId(), keyPath, arrival);
             ar.difficulty = difficulty;
-            ar.ranked = ranked;
+            ar.ranked = ranked && group.stream().noneMatch(RunManager::staffPlay);
+            Named name = named.remove(leader.getUniqueId());
+            ar.partyName = name == null ? "" : name.name();
             ar.banking = difficulty == null ? null : difficulty.banking();
             ar.gearAtRisk = difficulty != null && difficulty.gearAtRisk();
             ar.boost = difficulty == null ? 1 : difficulty.boost();
@@ -826,6 +898,9 @@ public final class RunManager {
                 // count as playing, and the grace time runs until they come back.
                 run.offline(m.id(), now);
                 continue;
+            }
+            if (staffPlay(p)) {
+                ar.ranked = false; // (staff tools or creative play: the time proves nothing)
             }
             int room = ar.geo.roomAt(p.getLocation().getX(), p.getLocation().getZ());
             if (room != m.room()) {
@@ -2025,20 +2100,38 @@ public final class RunManager {
         }
     }
 
-    /** A won gate run goes on its leaderboard (its dungeon, difficulty and party size); the party hears its time. */
+    /** Whether a player plays as staff (their tools, or creative): such runs go on no board. */
+    static boolean staffPlay(Player p) {
+        return p.hasPermission(STAFF_PERMISSION) || p.getGameMode() == GameMode.CREATIVE;
+    }
+
+    /** The week a time counts for on the weekly boards (ISO weeks, in the server's zone). */
+    public String week() {
+        var day = java.time.Instant.ofEpochMilli(clock.getAsLong()).atZone(java.time.ZoneId.systemDefault());
+        return day.get(java.time.temporal.IsoFields.WEEK_BASED_YEAR) + "-W"
+                + day.get(java.time.temporal.IsoFields.WEEK_OF_WEEK_BASED_YEAR);
+    }
+
+    /** A won ranked run goes on its boards (its dungeon and difficulty, all-time and weekly); the party hears its time. */
     private void record(ActiveRun ar) {
         if (records == null || !ar.ranked) {
             return;
         }
         long millis = clock.getAsLong() - ar.openedMs;
-        List<String> party = stayed(ar);
-        int place = records.add(ar.run.recipeId(), ar.difficulty == null ? null : ar.difficulty.id(), party.size(),
-                new Records.Clear(millis, party, clock.getAsLong()));
-        String board = (ar.difficulty == null ? "" : ar.difficulty.name() + ", ") + size(party.size());
+        Records.Placed placed = records.add(ar.run.recipeId(), ar.difficulty == null ? null : ar.difficulty.id(),
+                new Records.Clear(millis, stayed(ar), clock.getAsLong(), ar.partyName), week());
+        String board = ar.difficulty == null ? "" : " §7(" + ar.difficulty.name() + ")";
         String time = Records.time(millis);
-        tell(ar, place == 1 ? "§6✦ A new record: §f" + time + " §7(" + board + ")"
-                : place > 0 ? "§eYour time: §f" + time + "§7, place " + place + " on the board (" + board + ")"
-                : "§7Your time: " + time + " (" + board + ")");
+        tell(ar, placed.place() == 1 ? "§6✦ A new record: §f" + time + board
+                : placed.place() > 0 ? "§eYour time: §f" + time + "§7, place " + placed.place() + " on the board" + board
+                : placed.weekPlace() > 0 ? "§eYour time: §f" + time + "§7, place " + placed.weekPlace() + " this week" + board
+                : "§7Your time: " + time + board);
+        long before = placed.partyBest();
+        if (before > millis) {
+            tell(ar, "§a" + ar.partyName + "'s best, " + Records.time(before - millis) + " faster than before.");
+        } else if (before >= 0) {
+            tell(ar, "§7" + ar.partyName + "'s best stays " + Records.time(before) + ".");
+        }
     }
 
     /** Who entered the run and has not left it, by display name. */

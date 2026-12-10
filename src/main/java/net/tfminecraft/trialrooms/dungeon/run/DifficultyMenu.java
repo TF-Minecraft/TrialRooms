@@ -76,11 +76,15 @@ public final class DifficultyMenu implements ClickMenu, InventoryHolder {
                 lore.add("Par: " + Records.time((long) (par * 60_000)) + " (beat it for a better vault)");
             }
             Records records = runs.records();
-            var best = records == null ? java.util.Map.<Integer, Records.Clear>of() : records.best(gate.recipe(), d.id());
-            if (!best.isEmpty()) {
-                lore.add("Records: " + best.entrySet().stream()
-                        .map(e -> Records.time(e.getValue().millis()) + " " + RunManager.size(e.getKey()))
-                        .collect(java.util.stream.Collectors.joining(" · ")));
+            Records.Clear best = records == null ? null : records.best(gate.recipe(), d.id());
+            if (best != null) {
+                lore.add("Record: " + Records.time(best.millis()) + " by "
+                        + (best.party().isBlank() ? String.join(", ", best.names()) : best.party()));
+                String mine = records.lastName(player.getUniqueId());
+                long own = records.partyBest(gate.recipe(), d.id(), mine);
+                if (own >= 0) {
+                    lore.add(mine + "'s best: " + Records.time(own));
+                }
             }
             if (!open) {
                 Difficulty needs = entry.difficulty(d.needs());

@@ -442,47 +442,105 @@ class RunManagerTest {
       }
     });
     PlayerMock a = player("Ann");
-    runs.useGate(a, gates.add(main.getBlockAt(10, 69, 10), "delve"));
+    // the gate asks the party's name first; the next chat line is it
+    GateStore.Gate g1 = gates.add(main.getBlockAt(10, 69, 10), "delve");
+    assertFalse(runs.nameParty(a, "Frost Wolves"), "nobody asked yet");
+    runs.useGate(a, g1);
+    assertTrue(runs.awaitingName(a));
+    assertTrue(nextMatching(a, "Name your party for the leaderboards"));
+    assertTrue(runs.runs().isEmpty(), "no run before the name");
+    assertTrue(runs.nameParty(a, "no"));
+    assertTrue(nextMatching(a, "A party name has 3 to 24 letters"));
+    assertTrue(runs.nameParty(a, "  Frost   Wolves "));
+    assertFalse(runs.awaitingName(a));
+    assertEquals("Frost Wolves", records.lastName(a.getUniqueId()));
     win(a, 65_000);
     assertEquals(List.of("Ann delve [] {} BOSS [Ann]", "Ann delve [] {} VAULT [Ann]"), feats, "a kit without fights: no boss");
-    assertEquals(65_000, records.top("delve", null, 1).getFirst().millis());
-    assertTrue(nextMatching(a, "A new record: §f1:05 §7(solo)"));
+    assertEquals(65_000, records.top("delve", null).getFirst().millis());
+    assertEquals("Frost Wolves", records.top("delve", null).getFirst().party());
+    assertTrue(nextMatching(a, "A new record: §f1:05"));
+    // asked again each time, with the last name a click away; slower: place 2, the party's best stays
     runs.useGate(a, gates.add(main.getBlockAt(12, 69, 10), "delve"));
+    assertTrue(runs.awaitingName(a));
+    runs.nameParty(a, "Frost Wolves");
     win(a, 70_000);
-    assertTrue(nextMatching(a, "Your time: §f1:10§7, place 2 on the board (solo)"));
+    assertTrue(nextMatching(a, "Frost Wolves's best stays 1:05."));
+    // a name not used in time: asked again
+    runs.useGate(a, gates.add(main.getBlockAt(13, 69, 10), "delve"));
+    now.addAndGet(RunManager.NAME_MS);
+    assertFalse(runs.awaitingName(a));
+    assertFalse(runs.nameParty(a, "Late"));
     // a staff start chooses its layout: it never goes on the board
     runs.startRun(a, "delve", 3);
     win(a, 1_000);
-    assertEquals(2, records.top("delve", null, 1).size());
-    // a full board of faster clears: just the time
+    assertEquals(2, records.top("delve", null).size());
+    // a full board of faster clears: just the time; a faster party best is told
     for (int i = 0; i < Records.KEEP; i++) {
-      records.add("delve", null, 1, new Records.Clear(1_000, List.of("X"), 1));
+      records.add("delve", null, new Records.Clear(1_000, List.of("X"), 1), runs.week());
     }
     runs.useGate(a, gates.add(main.getBlockAt(14, 69, 10), "delve"));
+    runs.nameParty(a, "Frost Wolves");
+    win(a, 60_000);
+    assertTrue(nextMatching(a, "Frost Wolves's best, 0:05 faster than before."));
+    runs.useGate(a, gates.add(main.getBlockAt(15, 69, 10), "delve"));
+    runs.nameParty(a, "New Band");
     win(a, 80_000);
-    assertTrue(nextMatching(a, "Your time: 1:20 (solo)"));
+    assertTrue(nextMatching(a, "Your time: 1:20"));
+    // the week's board: a time too slow for all time can still place this week
+    now.addAndGet(8L * 24 * 3600 * 1000);
+    runs.useGate(a, gates.add(main.getBlockAt(17, 69, 10), "delve"));
+    runs.nameParty(a, "New Band");
+    win(a, 85_000);
+    assertTrue(nextMatching(a, "place 1 this week"));
     // at a difficulty: its own board, and the feats name it
     difficulties = List.of(new Difficulty("normal", "Normal", 1, 1, 1, null, ""));
     runs.useGate(a, gates.add(main.getBlockAt(16, 69, 10), "delve"), "normal");
     win(a, 90_000);
-    assertTrue(nextMatching(a, "A new record: §f1:30 §7(Normal, solo)"));
-    assertEquals(1, records.top("delve", "normal", 1).size());
+    assertTrue(nextMatching(a, "A new record: §f1:30 §7(Normal)"));
+    assertEquals(1, records.top("delve", "normal").size());
     assertTrue(feats.contains("Ann delve [normal] {} VAULT [Ann]"), feats.toString());
-    // a member who left is no part of the record; one out of the fight is, but rolls no cosmetics
+    // a member who left is no part of the record; one out of the fight is, but rolls no cosmetics;
+    // only the leader is asked
     difficulties = List.of();
     feats.clear();
     PlayerMock b = player("Bo");
     PlayerMock c = player("Cy");
     when(chars.partyLeader(a)).thenReturn(a.getUniqueId());
+    when(chars.partyLeader(b)).thenReturn(a.getUniqueId());
     when(chars.partyMembers(a)).thenReturn(List.of(a.getUniqueId(), b.getUniqueId(), c.getUniqueId()));
-    runs.useGate(a, gates.add(main.getBlockAt(11, 69, 10), "delve"));
+    GateStore.Gate g2 = gates.add(main.getBlockAt(11, 69, 10), "delve");
+    runs.useGate(b, g2);
+    assertFalse(runs.awaitingName(b), "not the leader: the gate says so itself");
+    runs.useGate(a, g2);
+    runs.nameParty(a, "Frost Wolves");
     RunManager.ActiveRun ar = only();
     runs.leave(b);
     ar.run.bleedOut(c.getUniqueId());
     ar.run.bleedOut(c.getUniqueId());
-    win(a, 100_000);
+    win(a, 50_000);
     assertEquals(List.of("Ann delve [] {} BOSS [Ann, Cy]", "Ann delve [] {} VAULT [Ann, Cy]"), feats);
-    assertEquals(List.of("Ann", "Cy"), records.top("delve", null, 2).getFirst().names());
+    assertEquals(List.of("Ann", "Cy"), records.week("delve", null, runs.week()).getFirst().names());
+    // staff, or creative play at any point: on no board
+    int week = records.week("delve", null, runs.week()).size();
+    a.setOp(true);
+    runs.useGate(a, gates.add(main.getBlockAt(18, 69, 10), "delve"));
+    runs.nameParty(a, "Frost Wolves");
+    win(a, 10_000);
+    a.setOp(false);
+    runs.useGate(a, gates.add(main.getBlockAt(19, 69, 10), "delve"));
+    runs.nameParty(a, "Frost Wolves");
+    a.setGameMode(GameMode.CREATIVE);
+    ticks(1);
+    a.setGameMode(GameMode.SURVIVAL);
+    win(a, 10_000);
+    assertEquals(week, records.week("delve", null, runs.week()).size(), "neither run counted");
+    // while asked, a run already under way is no reason to ask
+    runs.useGate(a, g2);
+    runs.nameParty(a, "Frost Wolves");
+    only();
+    runs.useGate(a, g2);
+    assertFalse(runs.awaitingName(a), "already in a run");
+    runs.runs().forEach(r -> runs.end(r, false, null));
     assertEquals("party of 3", RunManager.size(3));
     assertEquals("solo", RunManager.size(1));
   }

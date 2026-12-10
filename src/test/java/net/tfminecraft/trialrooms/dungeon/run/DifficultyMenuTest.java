@@ -141,14 +141,19 @@ class DifficultyMenuTest {
   void theScreenShowsEachDifficultysRecords() {
     Records records = mock(Records.class);
     when(runs.records()).thenReturn(records);
-    when(records.best("delve", "normal")).thenReturn(new java.util.TreeMap<>(Map.of(
-        1, new Records.Clear(250_000, List.of("Ann"), 1), 3, new Records.Clear(200_000, List.of("A", "B", "C"), 1))));
-    when(records.best("delve", "hard")).thenReturn(Map.of());
+    when(records.best("delve", "normal")).thenReturn(new Records.Clear(200_000, List.of("A", "B", "C"), 1, "Frost Wolves"));
+    when(records.best("delve", "hard")).thenReturn(new Records.Clear(250_000, List.of("Ann"), 1));
+    when(records.lastName(ann.getUniqueId())).thenReturn("Frost Wolves");
+    when(records.partyBest("delve", "normal", "Frost Wolves")).thenReturn(200_000L);
+    when(records.partyBest("delve", "hard", "Frost Wolves")).thenReturn(-1L);
     DifficultyMenu m = new DifficultyMenu(runs, plugin, ann, gate, entry(List.of(normal, hard)));
     m.open();
     String lore = String.valueOf(m.getInventory().getItem(m.slot(0)).getItemMeta().lore());
-    assertTrue(lore.contains("Records: 4:10 solo · 3:20 party of 3"), lore);
-    assertFalse(String.valueOf(m.getInventory().getItem(m.slot(1)).getItemMeta().lore()).contains("Records"));
+    assertTrue(lore.contains("Record: 3:20 by Frost Wolves"), lore);
+    assertTrue(lore.contains("Frost Wolves's best: 3:20"), lore);
+    String other = String.valueOf(m.getInventory().getItem(m.slot(1)).getItemMeta().lore());
+    assertTrue(other.contains("Record: 4:10 by Ann"), other);
+    assertFalse(other.contains("best:"), "no time of their own here");
   }
 
   @Test
