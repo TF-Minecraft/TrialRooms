@@ -490,6 +490,99 @@ class RunManagerTest {
     assertNull(clockOf(a), "gone with the run");
   }
 
+  static org.bukkit.inventory.ItemStack mapOf(PlayerMock p) {
+    for (org.bukkit.inventory.ItemStack i : p.getInventory().getContents()) {
+      if (DungeonMap.is(i)) {
+        return i;
+      }
+    }
+    return null;
+  }
+
+  @Test
+  void theMapShowsTheRoomsThePartyEnteredAndThePartyItself() {
+    PlayerMock a = player("Ann");
+    PlayerMock b = player("Bo");
+    when(chars.partyLeader(a)).thenReturn(a.getUniqueId());
+    when(chars.partyMembers(a)).thenReturn(List.of(a.getUniqueId(), b.getUniqueId()));
+    for (int i = 0; i < b.getInventory().getSize(); i++) {
+      b.getInventory().setItem(i, new org.bukkit.inventory.ItemStack(org.bukkit.Material.STONE));
+    }
+    runs.useGate(a, gates.add(main.getBlockAt(10, 69, 10), "delve"));
+    RunManager.ActiveRun ar = only();
+    org.bukkit.inventory.ItemStack held = mapOf(a);
+    assertNotNull(held, "handed out as the doors open");
+    assertNull(mapOf(b), "a full pack gets none");
+    assertTrue(barMatching(b, "No room in your pack"));
+    assertTrue(runs.map.give(a), "one is enough");
+    assertEquals(1, java.util.Arrays.stream(a.getInventory().getContents()).filter(DungeonMap::is).count());
+    assertFalse(DungeonMap.is(null));
+    assertFalse(DungeonMap.is(new org.bukkit.inventory.ItemStack(org.bukkit.Material.STONE)));
+    assertFalse(DungeonMap.is(new org.bukkit.inventory.ItemStack(org.bukkit.Material.FILLED_MAP)));
+    org.bukkit.inventory.ItemStack plain = new org.bukkit.inventory.ItemStack(org.bukkit.Material.FILLED_MAP);
+    plain.editMeta(m -> m.displayName(net.kyori.adventure.text.Component.text("Old map")));
+    assertFalse(DungeonMap.is(plain), "some other map");
+    org.bukkit.map.MapView view = ((org.bukkit.inventory.meta.MapMeta) held.getItemMeta()).getMapView();
+    assertEquals(List.of(runs.map), view.getRenderers());
+    assertTrue(view.isLocked());
+
+    java.awt.Color[][] px = new java.awt.Color[128][128];
+    org.bukkit.map.MapCanvas canvas = mock(org.bukkit.map.MapCanvas.class);
+    doAnswer(i -> {
+      px[(int) i.getArgument(0)][(int) i.getArgument(1)] = i.getArgument(2);
+      return null;
+    }).when(canvas).setPixelColor(anyInt(), anyInt(), any());
+    DungeonMap.Fit fit = DungeonMap.Fit.of(layout);
+    int fight = room(RoomType.COMBAT);
+    int[] fc = layout.rooms().get(fight).cells().getFirst();
+    int[] ec = layout.rooms().get(geo.roomAt(a.getLocation().getX(), a.getLocation().getZ())).cells().getFirst();
+    ticks(1);
+    runs.map.render(view, canvas, a);
+    assertEquals(DungeonMap.CLEARED, px[fit.px(ec[0] + 0.5)][fit.py(ec[1] + 0.5)], "the room they stand in: nothing to fight");
+    assertEquals(DungeonMap.BACK, px[fit.px(fc[0] + 0.5)][fit.py(fc[1] + 0.5)], "not entered yet");
+    var cursors = org.mockito.ArgumentCaptor.forClass(org.bukkit.map.MapCursorCollection.class);
+    verify(canvas).setCursors(cursors.capture());
+    assertEquals(2, cursors.getValue().size());
+    assertEquals(org.bukkit.map.MapCursor.Type.PLAYER, cursors.getValue().getCursor(0).getType());
+    assertEquals(org.bukkit.map.MapCursor.Type.FRAME, cursors.getValue().getCursor(1).getType());
+
+    // nothing new: only the cursors move
+    clearInvocations(canvas);
+    runs.map.render(view, canvas, a);
+    verify(canvas, never()).setPixelColor(anyInt(), anyInt(), any());
+    verify(canvas).setCursors(any());
+
+    // the fight room, cleared, lightens; Bo down shows as a cross, and Bo outside the dungeon not at all
+    into(a, RoomType.COMBAT);
+    ticks(settings.countdownSeconds() * 2 + 2);
+    runs.map.render(view, canvas, a);
+    assertEquals(DungeonMap.ROOM, px[fit.px(fc[0] + 0.5)][fit.py(fc[1] + 0.5)], "entered, not cleared");
+    killAll();
+    ticks(1);
+    assertEquals(DungeonRun.Room.CLEARED, ar.run.room(fight));
+    runs.down(b);
+    clearInvocations(canvas);
+    runs.map.render(view, canvas, a);
+    assertEquals(DungeonMap.CLEARED, px[fit.px(fc[0] + 0.5)][fit.py(fc[1] + 0.5)]);
+    verify(canvas).setCursors(cursors.capture());
+    assertEquals(org.bukkit.map.MapCursor.Type.RED_X, cursors.getValue().getCursor(1).getType());
+    b.teleport(new Location(main, 0, 70, 0));
+    clearInvocations(canvas);
+    runs.map.render(view, canvas, a);
+    verify(canvas).setCursors(cursors.capture());
+    assertEquals(1, cursors.getValue().size());
+
+    // someone in no run sees nothing drawn
+    clearInvocations(canvas);
+    runs.map.render(view, canvas, player("Cy"));
+    verifyNoInteractions(canvas);
+
+    // the map stays in the dungeon
+    assertTrue(runs.leave(a));
+    assertNull(mapOf(a));
+    runs.runs().forEach(r -> runs.end(r, false, null));
+  }
+
   @Test
   void wonGateRunsGoOnTheLeaderboardsAndFeatsAreTold() {
     Records records = new Records(temp.resolve("records.yml").toFile(), Logger.getLogger("t"));

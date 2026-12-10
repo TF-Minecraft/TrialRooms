@@ -376,6 +376,14 @@ public final class RunListener implements Listener {
         }
     }
 
+    /** The dungeon map stays with its player. */
+    @EventHandler(ignoreCancelled = true)
+    public void onDrop(org.bukkit.event.player.PlayerDropItemEvent event) {
+        if (DungeonMap.is(event.getItemDrop().getItemStack())) {
+            event.setCancelled(true);
+        }
+    }
+
     /** A leader asked for their party's name: their next chat line is the name, not chat. */
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onChat(io.papermc.paper.event.player.AsyncChatEvent event) {

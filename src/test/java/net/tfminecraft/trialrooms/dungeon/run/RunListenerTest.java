@@ -99,6 +99,22 @@ class RunListenerTest {
   }
 
   @Test
+  void theDungeonMapCantBeDropped() {
+    var map = new org.bukkit.inventory.ItemStack(org.bukkit.Material.FILLED_MAP);
+    map.editMeta(m -> m.getPersistentDataContainer().set(DungeonMap.KEY,
+        org.bukkit.persistence.PersistentDataType.BYTE, (byte) 1));
+    var item = mock(org.bukkit.entity.Item.class);
+    when(item.getItemStack()).thenReturn(map);
+    var drop = new org.bukkit.event.player.PlayerDropItemEvent(server.addPlayer("Ann"), item);
+    l.onDrop(drop);
+    assertTrue(drop.isCancelled());
+    when(item.getItemStack()).thenReturn(new org.bukkit.inventory.ItemStack(org.bukkit.Material.STONE));
+    var other = new org.bukkit.event.player.PlayerDropItemEvent(server.addPlayer("Bo"), item);
+    l.onDrop(other);
+    assertFalse(other.isCancelled());
+  }
+
+  @Test
   void findsTheAttackingPlayer() {
     Player p = player();
     LivingEntity victim = mock(LivingEntity.class);

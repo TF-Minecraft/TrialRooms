@@ -773,7 +773,9 @@ public final class RunManager {
                 end(ar, true, null);
             } else if (!lobby) {
                 pace(ar);
-                supplies.handOut(ar, online(ar).stream().filter(p -> isPlayingMember(ar, p)).toList());
+                List<Player> here = online(ar).stream().filter(p -> isPlayingMember(ar, p)).toList();
+                supplies.handOut(ar, here);
+                handMaps(here);
             }
         });
     }
@@ -886,6 +888,8 @@ public final class RunManager {
 
     /** The run's clock at the top of the screen: its time, held against the party's best and the record. */
     final Bars clocks = new Bars();
+    /** The run map handed out when the doors open. */
+    final DungeonMap map = new DungeonMap(this);
 
     /** Looks up the times a run races, as its doors open. */
     private void pace(ActiveRun ar) {
@@ -1035,6 +1039,7 @@ public final class RunManager {
         List<Player> here = online(ar).stream().filter(p -> isPlayingMember(ar, p)).toList();
         finds.doorsOpen(ar, here);
         supplies.handOut(ar, here);
+        handMaps(here);
         setDoors(ar, ar.lobbyRoom, false, false);
         ar.lobbyRoom = -1;
         ar.openedMs = clock.getAsLong();
@@ -1044,6 +1049,14 @@ public final class RunManager {
             p.playSound(p.getLocation(), "minecraft:block.iron_door.open", 1f, 1f);
         }
         tell(ar, "§aThe doors open. Good hunting.");
+    }
+
+    private void handMaps(List<Player> here) {
+        for (Player p : here) {
+            if (!map.give(p)) {
+                notice(p, "§7No room in your pack for the dungeon map.");
+            }
+        }
     }
 
     /** A member says they are ready. False when their run has no lobby open. */
@@ -2064,12 +2077,14 @@ public final class RunManager {
     /** Sends a player to a character's saved return point, or the main world's spawn. */
     void sendBack(Player p, String charId) {
         clocks.hide(p);
+        map.take(p);
         Location to = files.returnPoint(p.getUniqueId(), charId);
         if (to == null) {
             to = Bukkit.getWorlds().get(0).getSpawnLocation();
         }
         if (lockers != null) {
             lockers.takeOff(p); // dungeon items never leave the dungeon world
+            map.take(p); // (a map put away with the player's own items comes back with them)
         }
         unspectate(p);
         p.removePotionEffect(PotionEffectType.GLOWING);
