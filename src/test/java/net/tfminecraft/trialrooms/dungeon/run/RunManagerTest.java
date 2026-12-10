@@ -1040,12 +1040,33 @@ class RunManagerTest {
   }
 
   @Test
-  void aLobbyOpensWhenTimeRunsOut() {
+  void aLobbyWaitsForTheFirstReadyThenCountsDown() {
+    settings = withLobby(10);
+    PlayerMock a = player("Ann");
+    PlayerMock b = player("Bo");
+    when(chars.partyLeader(a)).thenReturn(a.getUniqueId());
+    when(chars.partyMembers(a)).thenReturn(List.of(a.getUniqueId(), b.getUniqueId()));
+    runs.useGate(a, gates.add(main.getBlockAt(10, 69, 10), "delve"));
+    RunManager.ActiveRun ar = only();
+    now.addAndGet(30_000);
+    ticks(1);
+    assertTrue(ar.lobbyRoom >= 0, "no countdown while nobody is ready");
+    assertTrue(runs.ready(a));
+    now.addAndGet(9_000);
+    ticks(1);
+    assertTrue(ar.lobbyRoom >= 0, "Bo has the lobby time to get ready");
+    now.addAndGet(1_000);
+    ticks(1);
+    assertEquals(-1, ar.lobbyRoom, "then the doors open");
+  }
+
+  @Test
+  void aLobbyNobodyReadiesOpensOnItsOwnLate() {
     settings = withLobby(10);
     PlayerMock a = player("Ann");
     runs.useGate(a, gates.add(main.getBlockAt(10, 69, 10), "delve"));
     RunManager.ActiveRun ar = only();
-    now.addAndGet(9_000);
+    now.addAndGet(RunManager.IDLE_LOBBIES * 10_000L - 1_000);
     ticks(1);
     assertTrue(ar.lobbyRoom >= 0);
     a.teleport(new Location(main, 0, 70, 0)); // nobody inside: still waits for the time

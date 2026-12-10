@@ -646,7 +646,8 @@ public final class RunManager {
             if (lobby) {
                 // the arrival is in the START room, never a fight room (the generator always starts there)
                 ar.lobbyRoom = geo.roomAt(arrival.getX(), arrival.getZ());
-                ar.lobbyUntilMs = clock.getAsLong() + settings().lobbySeconds() * 1000L;
+                // no countdown until someone is ready; a party nobody readies opens on its own, late
+                ar.lobbyUntilMs = clock.getAsLong() + IDLE_LOBBIES * settings().lobbySeconds() * 1000L;
                 setDoors(ar, ar.lobbyRoom, false, true);
             }
             int n = 0;
@@ -888,7 +889,14 @@ public final class RunManager {
                         .hoverEvent(HoverEvent.showText(Component.text("The doors open once everyone is ready"))));
     }
 
-    /** While the party gets ready: a bar of who is, and the doors open once all are (or time runs out). */
+    /** How many lobby times a lobby nobody readies waits before its doors open anyway. */
+    static final int IDLE_LOBBIES = 5;
+
+    /**
+     * While the party gets ready: a bar of who is, and the doors open once all are. The first one
+     * ready starts the lobby time for the rest; with nobody ready, the doors open on their own only
+     * after {@link #IDLE_LOBBIES} lobby times (the last minute counted down).
+     */
     private void lobby(ActiveRun ar, long now) {
         List<Player> here = new ArrayList<>();
         for (Player p : online(ar)) {
@@ -902,9 +910,11 @@ public final class RunManager {
             return;
         }
         long seconds = (ar.lobbyUntilMs - now + 999) / 1000;
+        String wait = ready > 0 ? "the doors open in " + seconds + "s"
+                : seconds <= 60 ? "the doors open by themselves in " + seconds + "s" : "click [Ready] when you are";
         for (Player p : here) {
-            bars.show(p, "Ready " + ready + "/" + here.size() + "  ·  the doors open in " + seconds + "s",
-                    (double) ready / here.size(), BossBar.Color.GREEN, now);
+            bars.show(p, "Ready " + ready + "/" + here.size() + "  ·  " + wait,
+                    (double) ready / Math.max(1, here.size()), BossBar.Color.GREEN, now);
         }
     }
 
@@ -930,6 +940,8 @@ public final class RunManager {
         }
         if (ar.ready.add(p.getUniqueId())) {
             tell(ar, "§7" + p.getName() + " is ready.");
+            // the first one ready starts the time for the rest
+            ar.lobbyUntilMs = Math.min(ar.lobbyUntilMs, clock.getAsLong() + settings().lobbySeconds() * 1000L);
         }
         return true;
     }
