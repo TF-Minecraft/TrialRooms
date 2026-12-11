@@ -84,11 +84,12 @@ class RunListenerTest {
   }
 
   @Test
+  @SuppressWarnings("deprecation")
   void aLeaderAskedForAPartyNameTypesItInChat() {
     var p = server.addPlayer("Ann");
-    var chat = mock(io.papermc.paper.event.player.AsyncChatEvent.class);
+    var chat = mock(org.bukkit.event.player.AsyncPlayerChatEvent.class);
     when(chat.getPlayer()).thenReturn(p);
-    when(chat.message()).thenReturn(net.kyori.adventure.text.Component.text("Frost Wolves"));
+    when(chat.getMessage()).thenReturn("Frost Wolves");
     l.onChat(chat);
     verify(chat, never()).setCancelled(true);
     when(runs.awaitingName(p)).thenReturn(true);

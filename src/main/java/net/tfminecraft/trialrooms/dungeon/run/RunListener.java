@@ -392,16 +392,21 @@ public final class RunListener implements Listener {
         }
     }
 
-    /** A leader asked for their party's name: their next chat line is the name, not chat. */
+    /**
+     * A leader asked for their party's name: their next chat line is the name, not chat.
+     * Uses legacy AsyncPlayerChatEvent at LOWEST so we intercept before RPCharacters'
+     * ChatManager/VanillaChatKillSwitch (which run on AsyncPlayerChatEvent at MONITOR and
+     * cancel before Paper's AsyncChatEvent sees it).
+     */
+    @SuppressWarnings("deprecation")
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
-    public void onChat(io.papermc.paper.event.player.AsyncChatEvent event) {
+    public void onChat(org.bukkit.event.player.AsyncPlayerChatEvent event) {
         Player p = event.getPlayer();
         if (!runs.awaitingName(p)) {
             return;
         }
         event.setCancelled(true);
-        String text = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
-                .serialize(event.message());
+        String text = event.getMessage();
         plugin.getServer().getScheduler().runTask(plugin, () -> runs.nameParty(p, text));
     }
 
