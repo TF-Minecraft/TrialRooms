@@ -94,17 +94,38 @@ class DungeonMapTest {
       assertFalse(DungeonMap.strip(box));
       var chest = new org.bukkit.inventory.ItemStack(org.bukkit.Material.CHEST);
       assertFalse(DungeonMap.strip(chest), "block state, no shulker box");
+      // nested: a bundle holding a dungeon map inside a shulker box
+      var nestedBundle = new org.bukkit.inventory.ItemStack(org.bukkit.Material.BUNDLE);
+      nestedBundle.editMeta(org.bukkit.inventory.meta.BundleMeta.class, b -> b.setItems(List.of(map(), stone)));
+      var nestedBox = new org.bukkit.inventory.ItemStack(org.bukkit.Material.SHULKER_BOX);
+      nestedBox.editMeta(org.bukkit.inventory.meta.BlockStateMeta.class, m -> {
+        var state = (org.bukkit.block.ShulkerBox) m.getBlockState();
+        state.getInventory().setItem(0, nestedBundle);
+        m.setBlockState(state);
+      });
+      assertTrue(DungeonMap.hasMap(nestedBox), "hasMap sees map inside bundle inside shulker");
+      assertTrue(DungeonMap.hasMap(nestedBundle));
+      assertFalse(DungeonMap.hasMap(null));
+      assertFalse(DungeonMap.hasMap(noMetaMap));
+      assertFalse(DungeonMap.hasMap(stone));
+      assertFalse(DungeonMap.hasMap(new org.bukkit.inventory.ItemStack(org.bukkit.Material.BUNDLE)));
+      assertFalse(DungeonMap.hasMap(chest));
+      assertFalse(DungeonMap.hasMap(box));
+      assertTrue(DungeonMap.strip(nestedBox), "strip removes map inside bundle inside shulker");
+      assertFalse(DungeonMap.hasMap(nestedBox));
       // take() strips loose maps and maps inside containers from a player's inventory
       var p = server.addPlayer("Ann");
       var heldBundle = new org.bukkit.inventory.ItemStack(org.bukkit.Material.BUNDLE);
       heldBundle.editMeta(org.bukkit.inventory.meta.BundleMeta.class, b -> b.setItems(List.of(map(), stone)));
-      p.getInventory().setItem(0, map());
-      p.getInventory().setItem(1, heldBundle);
-      p.getInventory().setItem(2, stone);
+      p.getInventory().setItem(0, heldBundle);
       var dm = new DungeonMap(null);
+      assertTrue(dm.give(p), "already has map inside bundle: no duplicate handed out");
+      assertNull(p.getInventory().getItem(1));
+      p.getInventory().setItem(1, map());
+      p.getInventory().setItem(2, stone);
       dm.take(p);
-      assertNull(p.getInventory().getItem(0));
-      assertEquals(List.of(stone), ((org.bukkit.inventory.meta.BundleMeta) p.getInventory().getItem(1).getItemMeta()).getItems());
+      assertEquals(List.of(stone), ((org.bukkit.inventory.meta.BundleMeta) p.getInventory().getItem(0).getItemMeta()).getItems());
+      assertNull(p.getInventory().getItem(1));
       assertEquals(stone, p.getInventory().getItem(2));
       // attach() clears any existing renderers and locks the view
       var oldRenderer = mock(org.bukkit.map.MapRenderer.class);

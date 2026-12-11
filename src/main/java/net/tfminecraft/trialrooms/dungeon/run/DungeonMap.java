@@ -60,11 +60,33 @@ final class DungeonMap extends MapRenderer {
         return item.getItemMeta().getPersistentDataContainer().has(KEY, PersistentDataType.BYTE);
     }
 
+    /** Whether an item is a dungeon map or holds one inside a bundle or shulker box. */
+    static boolean hasMap(ItemStack item) {
+        if (is(item)) {
+            return true;
+        }
+        if (item == null || !item.hasItemMeta()) {
+            return false;
+        }
+        if (item.getItemMeta() instanceof org.bukkit.inventory.meta.BundleMeta bundle && bundle.hasItems()) {
+            return bundle.getItems().stream().anyMatch(DungeonMap::hasMap);
+        }
+        if (item.getItemMeta() instanceof org.bukkit.inventory.meta.BlockStateMeta state
+                && state.getBlockState() instanceof org.bukkit.block.ShulkerBox box) {
+            for (ItemStack it : box.getInventory().getContents()) {
+                if (hasMap(it)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     /** Gives a player the map, unless they hold one; false when it found no room in their pack. */
     boolean give(Player p) {
         PlayerInventory inv = p.getInventory();
         for (ItemStack i : inv.getContents()) {
-            if (is(i)) {
+            if (hasMap(i)) {
                 return true;
             }
         }
@@ -96,8 +118,17 @@ final class DungeonMap extends MapRenderer {
             return true;
         }
         if (item.getItemMeta() instanceof org.bukkit.inventory.meta.BundleMeta bundle && bundle.hasItems()) {
-            List<ItemStack> kept = bundle.getItems().stream().filter(i -> !is(i)).toList();
-            if (kept.size() < bundle.getItems().size()) {
+            List<ItemStack> kept = new java.util.ArrayList<>();
+            boolean changed = false;
+            for (ItemStack it : bundle.getItems()) {
+                if (is(it)) {
+                    changed = true;
+                } else {
+                    changed |= strip(it);
+                    kept.add(it);
+                }
+            }
+            if (changed) {
                 bundle.setItems(kept);
                 item.setItemMeta(bundle);
                 return true;
@@ -106,8 +137,9 @@ final class DungeonMap extends MapRenderer {
                 && state.getBlockState() instanceof org.bukkit.block.ShulkerBox box) {
             boolean found = false;
             for (int i = 0; i < box.getInventory().getSize(); i++) {
-                if (is(box.getInventory().getItem(i))) {
-                    box.getInventory().setItem(i, null);
+                ItemStack it = box.getInventory().getItem(i);
+                if (it != null && strip(it)) {
+                    box.getInventory().setItem(i, is(it) ? null : it);
                     found = true;
                 }
             }

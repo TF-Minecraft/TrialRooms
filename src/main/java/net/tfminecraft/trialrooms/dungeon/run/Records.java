@@ -53,6 +53,7 @@ public final class Records {
 
     private final File file;
     private final Logger log;
+    private final boolean saveBlocked;
     /** Board key (recipe/difficulty) to its clears, fastest first. */
     private final Map<String, List<Clear>> boards = new TreeMap<>();
     private final Map<String, List<Clear>> weekly = new TreeMap<>();
@@ -109,15 +110,20 @@ public final class Records {
         boolean merged = load(all.getConfigurationSection("boards"), boards);
         week = all.getString("weekly.week", "");
         merged |= load(all.getConfigurationSection("weekly.boards"), weekly);
+        boolean blocked = false;
         if (merged) {
             // boards kept per party size are merged and trimmed to ten: the old file is kept as it was
             Path before = file.toPath().resolveSibling(file.getName() + ".before-merge");
-            try {
-                Files.copy(file.toPath(), before); // (never over an earlier copy)
-            } catch (IOException e) {
-                log.warning("[dungeons] records.yml was not copied before merging its boards: " + e);
+            if (!Files.isRegularFile(before)) {
+                try {
+                    Files.copy(file.toPath(), before, StandardCopyOption.REPLACE_EXISTING);
+                } catch (IOException e) {
+                    blocked = true;
+                    log.severe("[dungeons] records.yml was not copied before merging its boards (saving paused): " + e);
+                }
             }
         }
+        this.saveBlocked = blocked;
         ConfigurationSection names = all.getConfigurationSection("last-names");
         for (String id : names == null ? java.util.Set.<String>of() : names.getKeys(false)) {
             lastNames.put(id, names.getString(id));
@@ -271,6 +277,9 @@ public final class Records {
     }
 
     private void save() {
+        if (saveBlocked) {
+            return;
+        }
         YamlConfiguration y = new YamlConfiguration();
         put(y, "boards.", boards);
         y.set("weekly.week", week);

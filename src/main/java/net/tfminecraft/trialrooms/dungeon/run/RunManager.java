@@ -1719,14 +1719,14 @@ public final class RunManager {
         if (charId == null) {
             return;
         }
-        if (!inDungeonWorld(p)) {
-            map.take(p); // (out of the dungeon by any way: the map stays behind)
-        }
         ActiveRun ar = byPlayer.get(p.getUniqueId());
         Member m = ar == null ? null : ar.run.member(p.getUniqueId());
         if (lockers != null) {
             // A worn loadout stays on only for a member playing their run in the dungeon world.
             lockers.settle(p, m != null && Objects.equals(m.characterId(), charId) && inDungeonWorld(p));
+        }
+        if (!inDungeonWorld(p)) {
+            map.take(p); // (out of the dungeon by any way, including restored displaced items: the map stays behind)
         }
         if (m != null && Objects.equals(m.characterId(), charId)) {
             if (!inDungeonWorld(p)) {

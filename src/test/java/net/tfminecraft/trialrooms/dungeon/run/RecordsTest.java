@@ -118,6 +118,15 @@ public class RecordsTest {
     Files.writeString(f.toPath(), before);
     new Records(f, Logger.getLogger("t"));
     assertEquals(before, Files.readString(temp.resolve("records.yml.before-merge")), "an earlier copy stays");
+    // if the pre-merge backup fails, saving is paused so legacy entries on disk are never overwritten
+    Path sub = Files.createDirectory(temp.resolve("backup-blocked"));
+    File bf = sub.resolve("records.yml").toFile();
+    Files.writeString(bf.toPath(), before);
+    Path blocker = Files.createDirectory(sub.resolve("records.yml.before-merge"));
+    Files.writeString(blocker.resolve("keep"), "x");
+    Records paused = new Records(bf, Logger.getLogger("t"));
+    paused.lastName(java.util.UUID.randomUUID(), "Ignored");
+    assertEquals(before, Files.readString(bf.toPath()), "save blocked when backup failed");
     List<Clear> merged = r.top("delve", null);
     assertEquals(10, merged.size(), "one board for every size, ten kept");
     assertEquals(new Clear(4500, List.of("Ann", "Bo"), 1), merged.get(0));
