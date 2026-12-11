@@ -369,6 +369,32 @@ class CombatTest {
   }
 
   @Test
+  void higherTiersShortenRecoveryAndStaggerOpenings() {
+    assertEquals(0, Attacks.scaledRecover(0, 4), "chained attacks stay 0");
+    assertEquals(20, Attacks.scaledRecover(20, 1), "tier 1 unchanged");
+    assertEquals(18, Attacks.scaledRecover(20, 2));
+    assertEquals(16, Attacks.scaledRecover(20, 3));
+    assertEquals(14, Attacks.scaledRecover(20, 4));
+    assertEquals(6, Attacks.scaledRecover(8, 4), "floored at 6");
+    assertEquals(30, Attacks.scaledStagger(30, 1));
+    assertEquals(24, Attacks.scaledStagger(30, 4));
+    assertEquals(10, Attacks.scaledStagger(12, 4), "floored at 10");
+    Attacks mythic = new Attacks(control, () -> settings, marked::contains, e -> 4);
+    Zombie z = zombie();
+    mythic.start(z, null, spec("windup=2;recover=20;strike=Hit"));
+    for (int i = 0; i < 2; i++) {
+      mythic.tick();
+    }
+    assertEquals(Phase.OPEN, mythic.phase(z));
+    for (int i = 0; i < 13; i++) {
+      mythic.tick();
+    }
+    assertTrue(mythic.busy(z), "still open on tick 13 of 14");
+    mythic.tick();
+    assertFalse(mythic.busy(z), "done after 14 ticks (20 * 0.7)");
+  }
+
+  @Test
   void hitsFollowTheGuardOpeningAndPoise() {
     Zombie z = zombie();
     Zombie by = zombie();

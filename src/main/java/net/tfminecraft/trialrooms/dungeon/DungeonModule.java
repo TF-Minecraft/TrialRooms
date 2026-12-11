@@ -302,7 +302,8 @@ public final class DungeonModule {
 
     /** Enemy attacks: windups, strikes, openings (every tick). */
     void startCombat(net.tfminecraft.trialrooms.dungeon.combat.MobControl control) {
-        attacks = new net.tfminecraft.trialrooms.dungeon.combat.Attacks(control, this::combat, this::marked);
+        attacks = new net.tfminecraft.trialrooms.dungeon.combat.Attacks(control, this::combat, this::marked,
+                runs::mobTier);
         var pm = plugin.getServer().getPluginManager();
         if (control instanceof org.bukkit.event.Listener l) {
             pm.registerEvents(l, plugin);

@@ -124,7 +124,7 @@ final class Fights {
     /** How far a dungeon enemy notices players: the largest rooms, no further (pathfinding costs grow with it). */
     static final double FOLLOW = 48;
     /** How much faster enemies move for each tier above the first. */
-    static final double PACE_PER_TIER = 0.05;
+    static final double PACE_PER_TIER = 0.07;
     private BukkitTask telegraphTask;
 
     Fights(RunManager runs, JavaPlugin plugin, Ports.Mobs mobs, Ports.Fx fx, LongSupplier clock) {

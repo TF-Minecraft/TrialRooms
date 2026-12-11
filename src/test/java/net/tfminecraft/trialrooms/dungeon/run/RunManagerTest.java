@@ -508,6 +508,8 @@ class RunManagerTest {
     into(a, RoomType.COMBAT);
     ticks(settings.countdownSeconds() * 2 + 2);
     Entity first = spawned.getFirst();
+    assertEquals(1, runs.mobTier(first));
+    assertEquals(1, runs.mobTier(a), "outside any run defaults to 1");
     runs.mobHurt(first, a, 0);
     runs.mobHurt(first, a, 40);
     runs.mobDied(first, a);

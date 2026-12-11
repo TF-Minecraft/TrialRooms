@@ -17,6 +17,7 @@ public final class AttackState {
     }
 
     private final AttackSpec spec;
+    private final int recover;
     private final int staggerTicks;
     private Phase phase = Phase.WINDUP;
     private double wound;
@@ -26,7 +27,13 @@ public final class AttackState {
 
     /** @param staggerTicks how much longer a broken-off attack leaves the enemy open */
     public AttackState(AttackSpec spec, int staggerTicks) {
+        this(spec, spec.recover(), staggerTicks);
+    }
+
+    /** @param recover open ticks after a landed strike (may be scaled by difficulty tier) */
+    public AttackState(AttackSpec spec, int recover, int staggerTicks) {
         this.spec = spec;
+        this.recover = recover;
         this.staggerTicks = staggerTicks;
     }
 
@@ -52,8 +59,8 @@ public final class AttackState {
             case WINDUP -> {
                 wound += 1 / Math.max(1, slow);
                 if (wound >= spec.windup() - 1e-9) {
-                    phase = spec.recover() > 0 ? Phase.OPEN : Phase.OVER;
-                    openLeft = spec.recover();
+                    phase = recover > 0 ? Phase.OPEN : Phase.OVER;
+                    openLeft = recover;
                     return Step.STRIKE;
                 }
                 return Step.NOTHING;
@@ -96,7 +103,7 @@ public final class AttackState {
     private void breakOff() {
         broken = true;
         phase = Phase.OPEN;
-        openLeft = spec.recover() + staggerTicks;
+        openLeft = recover + staggerTicks;
     }
 
     /** What share of a hit the enemy takes now: its guard while winding up, more while open. */

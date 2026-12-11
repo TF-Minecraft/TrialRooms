@@ -467,6 +467,12 @@ public final class RunManager {
         return runs.values().stream().anyMatch(ar -> fights.marked(ar, e));
     }
 
+    /** Difficulty tier of the run this mob belongs to (1 outside any run). */
+    public int mobTier(Entity e) {
+        ActiveRun ar = byMob.get(e.getUniqueId());
+        return ar == null ? 1 : ar.rules.tier();
+    }
+
     public boolean isRunMob(Entity e) {
         return byMob.containsKey(e.getUniqueId())
                 || e.getPersistentDataContainer().has(mobKey, PersistentDataType.STRING);
