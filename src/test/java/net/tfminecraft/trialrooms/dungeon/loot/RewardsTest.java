@@ -242,7 +242,20 @@ public class RewardsTest {
     when(loot.usable(ann)).thenReturn(List.of(helm));
     DungeonRewards r = rewards(new Random(1));
     List<LockerExtras.Offer> offers = r.offers(ann);
-    assertEquals(List.of(new LockerExtras.Offer("heavy_helmet", "Heavy Helmet", Map.of("rare", 30, "epic", 80))), offers);
+    assertEquals(List.of(new LockerExtras.Offer("heavy_helmet", "Heavy Helmet", Map.of("rare", 30, "epic", 80),
+        org.bukkit.Material.IRON_HELMET)), offers);
+    assertNull(r.markLook(), "no mark art given");
+    org.bukkit.inventory.ItemStack mark = mock(org.bukkit.inventory.ItemStack.class);
+    assertSame(mark, r.markLook(() -> mark).markLook());
+    java.util.Map<LootKit.Slot, org.bukkit.Material> icons = new java.util.EnumMap<>(LootKit.Slot.class);
+    for (LootKit.Slot slot : LootKit.Slot.values()) {
+      icons.put(slot, DungeonRewards.icon(new LootKit.Base("x", "X", slot, "r", null, null, Map.of(), List.of())));
+    }
+    assertEquals(9, java.util.Set.copyOf(icons.values()).size(), "every kind its own icon");
+    assertEquals(org.bukkit.Material.CROSSBOW, DungeonRewards.icon(new LootKit.Base("g", "G", LootKit.Slot.WEAPON, null, null,
+        null, Map.of(), List.of(), "gun.rifle", List.of(), 0)));
+    assertEquals(org.bukkit.Material.BLAZE_ROD, DungeonRewards.icon(new LootKit.Base("m", "M", LootKit.Slot.WEAPON, null, null,
+        null, Map.of(), List.of(), "magic.staff", List.of(), 0)));
     assertEquals("§cThat costs 30 marks; you have 0.", r.buy(ann, "heavy_helmet", "rare"));
     locker.marks(100);
     when(loot.roll(ann, 1, "rare", "heavy_helmet")).thenReturn(new DungeonLoot.Rolled(sword, null, "rare"));
@@ -280,12 +293,12 @@ public class RewardsTest {
     assertTrue(r.socket(ann, "g", "i").contains("doesn't fit"));
     assertNotNull(locker.item("g"));
     when(loot.socket(ann, sword, gem)).thenReturn(new LootForge.Socketed(LootForge.Socketing.DONE, socketed));
-    assertEquals("§aThe gem settles into its socket.", r.socket(ann, "g", "i"));
+    assertEquals("§aThe gem is socketed.", r.socket(ann, "g", "i"));
     verify(lockers).replace(locker, "i", socketed);
     assertNull(locker.item("g"), "the gem is used up");
     locker.put("g", new byte[] {1});
     when(loot.socket(ann, sword, gem)).thenReturn(new LootForge.Socketed(LootForge.Socketing.BROKE, null));
-    assertEquals("§cThe gem shattered.", r.socket(ann, "g", "i"));
+    assertEquals("§cThe gem broke. The item is unharmed.", r.socket(ann, "g", "i"));
     assertNull(locker.item("g"));
     assertEquals("§cThat gem or item is gone.", r.socket(ann, "g", "i"));
     assertEquals("§cThat gem or item is gone.", r.socket(ann, "i", "x"));
@@ -387,7 +400,7 @@ public class RewardsTest {
   @Test
   void bossesMayDropTrophiesAndVaultsMayUnlockSkins() {
     Cosmetics c = new Cosmetics("lp user {player} permission set {permission} true",
-        List.of(new Cosmetics.Trophy("d", "hard", 0.5, "v.skull", "Golem Trophy")),
+        List.of(new Cosmetics.Trophy("d", "hard", "", 0.5, "v.skull", "Golem Trophy")),
         List.of(new Cosmetics.Skin("d", "hard", 0.5, "skin.frost", "Frost"),
             new Cosmetics.Skin("d", "hard", 0.5, "skin.glacial", "Glacial")));
     ItemStack skull = stackable("Skull", 64);
@@ -400,55 +413,106 @@ public class RewardsTest {
     when(ann.getName()).thenReturn("Ann");
     // a run that doesn't roll items this week rolls no cosmetics either
     locker.lastRun("another run", true);
-    r.feat(ann, "d", "hard", Moment.BOSS, run, List.of("Ann"));
+    r.feat(ann, "d", "hard", "golem", Moment.BOSS, run, List.of("Ann"));
     locker.lastRun(run.toString(), false);
-    r.feat(ann, "d", "hard", Moment.BOSS, run, List.of("Ann"));
+    r.feat(ann, "d", "hard", "golem", Moment.BOSS, run, List.of("Ann"));
     verify(lockers, never()).owe(any(), any());
     locker.lastRun(run.toString(), true);
-    r.feat(ann, "d", "hard", Moment.BOSS, run, List.of("Ann")); // 0.9: no trophy
+    r.feat(ann, "d", "hard", "golem", Moment.BOSS, run, List.of("Ann")); // 0.9: no trophy
     verify(lockers, never()).owe(any(), any());
-    r.feat(ann, "d", "hard", Moment.BOSS, run, List.of("Ann", "Bo")); // 0.1: a trophy
+    r.feat(ann, "d", "hard", "golem", Moment.BOSS, run, List.of("Ann", "Bo")); // 0.1: a trophy
     verify(lockers).owe(eq(locker), any());
     verify(lockers).saveLocker(ann, locker);
     verify(ann).sendMessage("§6✦ A trophy: Golem Trophy! §7It waits for you outside the dungeon.");
     // the vault: a skin the player lacks (Frost is theirs already)
     when(ann.hasPermission("skin.frost")).thenReturn(true);
-    r.feat(ann, "d", "hard", Moment.VAULT, run, List.of("Ann"));
+    r.feat(ann, "d", "hard", "golem", Moment.VAULT, run, List.of("Ann"));
     assertEquals(List.of("lp user Ann permission set skin.glacial true"), console);
     verify(ann).sendMessage("§d✦ You unlocked the Glacial skin! §7Use it on your own gear in /armourshop.");
     new DungeonRewards(loot, lockers, () -> rules, doubles(0.9), now::get, ZoneId.of("UTC"), () -> null, log)
-        .cosmetics(() -> c, console::add).feat(ann, "d", "hard", Moment.VAULT, run, List.of("Ann"));
+        .cosmetics(() -> c, console::add).feat(ann, "d", "hard", "golem", Moment.VAULT, run, List.of("Ann"));
     assertEquals(1, console.size(), "a roll that misses unlocks nothing");
     new DungeonRewards(loot, lockers, () -> rules, doubles(0.1), now::get, ZoneId.of("UTC"), () -> null, log)
-        .cosmetics(() -> c, cmd -> false).feat(ann, "d", "hard", Moment.VAULT, run, List.of("Ann"));
+        .cosmetics(() -> c, cmd -> false).feat(ann, "d", "hard", "golem", Moment.VAULT, run, List.of("Ann"));
     verify(log).warning("[dungeons] the skin unlock failed: lp user Ann permission set skin.glacial true");
     verify(ann).sendMessage("§cYou earned the Glacial skin, but it could not be unlocked. Tell staff.");
     when(ann.hasPermission("skin.glacial")).thenReturn(true);
-    r.feat(ann, "d", "hard", Moment.VAULT, run, List.of("Ann"));
+    r.feat(ann, "d", "hard", "golem", Moment.VAULT, run, List.of("Ann"));
     assertEquals(1, console.size(), "every skin is theirs: nothing more");
     // a trophy whose item is missing, or broken, or that can't be saved
     Random low = doubles(0.0);
     DungeonRewards r2 = new DungeonRewards(loot, lockers, () -> rules, low, now::get, ZoneId.of("UTC"), () -> null, log)
         .cosmetics(() -> c, console::add);
     when(loot.item("v.skull")).thenReturn(null);
-    r2.feat(ann, "d", "hard", Moment.BOSS, run, List.of("Ann"));
+    r2.feat(ann, "d", "hard", "golem", Moment.BOSS, run, List.of("Ann"));
     when(loot.item("v.skull")).thenThrow(new IllegalStateException("broken"));
-    r2.feat(ann, "d", "hard", Moment.BOSS, run, List.of("Ann"));
+    r2.feat(ann, "d", "hard", "golem", Moment.BOSS, run, List.of("Ann"));
     verify(log, times(2)).warning("[dungeons] trophy: no item v.skull");
     doReturn(skull).when(loot).item("v.skull");
     when(lockers.saveLocker(ann, locker)).thenReturn(false);
-    r2.feat(ann, "d", "hard", Moment.BOSS, run, List.of("Ann"));
+    r2.feat(ann, "d", "hard", "golem", Moment.BOSS, run, List.of("Ann"));
     verify(ann).sendMessage("§cYour trophy could not be saved yet. Tell staff.");
     // none set up, or no locker: nothing
-    rewards(doubles(0.0)).feat(ann, "d", "hard", Moment.BOSS, run, List.of("Ann"));
+    rewards(doubles(0.0)).feat(ann, "d", "hard", "golem", Moment.BOSS, run, List.of("Ann"));
     when(lockers.locker(ann)).thenReturn(null);
-    r2.feat(ann, "d", "hard", Moment.BOSS, run, List.of("Ann"));
+    r2.feat(ann, "d", "hard", "golem", Moment.BOSS, run, List.of("Ann"));
     verify(lockers, times(2)).owe(eq(locker), any());
   }
 
   @Test
+  void aFirstWinTrophyComesOnceAndAGuaranteeEndsBadLuck() {
+    Cosmetics c = new Cosmetics("", List.of(new Cosmetics.Trophy("", "hard", "golem", 1, "v.banner", "Golem Banner", true, 0),
+        new Cosmetics.Trophy("", "hard", "golem", 0.05, "v.bust", "Golem Bust", false, 3),
+        new Cosmetics.Trophy("", "hard", "golem", 0.2, "v.head", "Golem Head")), List.of());
+    ItemStack skull = stackable("Skull", 64);
+    when(loot.item(any())).thenReturn(skull);
+    java.util.logging.Logger log = mock(java.util.logging.Logger.class);
+    // every roll misses (0.9) but the last, which hits the head (0.1)
+    DungeonRewards r = new DungeonRewards(loot, lockers, () -> rules, doubles(0.9, 0.9, 0.9, 0.9, 0.9, 0.1), now::get,
+        ZoneId.of("UTC"), () -> null, log).cosmetics(() -> c, cmd -> true);
+    when(ann.getName()).thenReturn("Ann");
+    locker.lastRun(run.toString(), true);
+    r.feat(ann, "d", "hard", "golem", Moment.BOSS, run, List.of("Ann")); // kill 1: the banner; bust and head miss
+    verify(ann).sendMessage("§6✦ Your first win here earns a trophy: Golem Banner! §7It waits for you outside the dungeon.");
+    assertEquals(java.util.Set.of("v.banner"), locker.firstTrophies());
+    assertEquals(1, locker.trophyMisses("v.bust"));
+    r.feat(ann, "d", "hard", "golem", Moment.BOSS, run, List.of("Ann")); // kill 2: nothing, but the miss is saved
+    verify(lockers, times(1)).owe(eq(locker), any());
+    verify(lockers, times(2)).saveLocker(ann, locker);
+    assertEquals(2, locker.trophyMisses("v.bust"));
+    r.feat(ann, "d", "hard", "golem", Moment.BOSS, run, List.of("Ann")); // kill 3: the bust is certain
+    verify(ann).sendMessage("§6✦ A trophy: Golem Bust! §7It waits for you outside the dungeon.");
+    assertEquals(0, locker.trophyMisses("v.bust"), "the count starts again");
+    r.feat(ann, "d", "hard", "golem", Moment.BOSS, run, List.of("Ann")); // kill 4: bust misses (0.9), head hits (0.1)
+    verify(ann).sendMessage("§6✦ A trophy: Golem Head! §7It waits for you outside the dungeon.");
+    assertEquals(1, locker.trophyMisses("v.bust"));
+    verify(lockers, times(3)).owe(eq(locker), any());
+    // a first-win trophy whose item is missing is not recorded, so a later win gives it
+    Locker other = new Locker();
+    other.lastRun(run.toString(), true);
+    when(lockers.locker(ann)).thenReturn(other);
+    when(loot.item("v.banner")).thenReturn(null);
+    when(lockers.saveLocker(ann, other)).thenReturn(false);
+    new DungeonRewards(loot, lockers, () -> rules, doubles(0.9), now::get, ZoneId.of("UTC"), () -> null, log)
+        .cosmetics(() -> c, cmd -> true).feat(ann, "d", "hard", "golem", Moment.BOSS, run, List.of("Ann"));
+    assertEquals(java.util.Set.of(), other.firstTrophies());
+    verify(log).warning("[dungeons] trophy: no item v.banner");
+    verify(log).warning("[dungeons] a trophy's bad-luck count could not be saved for Ann");
+    // a certain bust whose item is missing: not given and its count stays, but the head still rolls
+    other.trophyMisses("v.bust", 2);
+    when(loot.item("v.bust")).thenReturn(null);
+    new DungeonRewards(loot, lockers, () -> rules, doubles(0.9), now::get, ZoneId.of("UTC"), () -> null, log)
+        .cosmetics(() -> c, cmd -> true).feat(ann, "d", "hard", "golem", Moment.BOSS, run, List.of("Ann"));
+    assertEquals(2, other.trophyMisses("v.bust"));
+    verify(lockers, never()).owe(eq(other), any());
+    new DungeonRewards(loot, lockers, () -> rules, doubles(0.1), now::get, ZoneId.of("UTC"), () -> null, log)
+        .cosmetics(() -> c, cmd -> true).feat(ann, "d", "hard", "golem", Moment.BOSS, run, List.of("Ann"));
+    verify(lockers).owe(eq(other), any());
+  }
+
+  @Test
   void anAccountsCharactersShareTheirCosmeticRuns(@org.junit.jupiter.api.io.TempDir java.nio.file.Path temp) {
-    Cosmetics c = new Cosmetics("", List.of(new Cosmetics.Trophy("d", "hard", 1, "v.skull", "Trophy")), List.of());
+    Cosmetics c = new Cosmetics("", List.of(new Cosmetics.Trophy("d", "hard", "", 1, "v.skull", "Trophy")), List.of());
     ItemStack skull = stackable("Skull", 64);
     when(loot.item("v.skull")).thenReturn(skull);
     AccountLimits limits = new AccountLimits(temp.resolve("accounts.yml").toFile(), java.util.logging.Logger.getLogger("t"));
@@ -459,8 +523,8 @@ public class RewardsTest {
     for (int i = 0; i < 4; i++) { // four runs, as if on four characters (each counts for its own character)
       UUID each = UUID.randomUUID();
       locker.lastRun(each.toString(), true);
-      r.feat(ann, "d", "hard", Moment.BOSS, each, List.of("Ann"));
-      r.feat(ann, "d", "hard", Moment.BOSS, each, List.of("Ann")); // (the same run asks again)
+      r.feat(ann, "d", "hard", "golem", Moment.BOSS, each, List.of("Ann"));
+      r.feat(ann, "d", "hard", "golem", Moment.BOSS, each, List.of("Ann")); // (the same run asks again)
     }
     verify(lockers, times(6)).owe(eq(locker), any()); // 3 runs x 2 asks: the fourth run rolls none
     // without reward rules there is no weekly number to count against: no limit
@@ -468,7 +532,7 @@ public class RewardsTest {
         () -> null, java.util.logging.Logger.getLogger("t")).cosmetics(() -> c, cmd -> true).accounts(limits);
     UUID fifth = UUID.randomUUID();
     locker.lastRun(fifth.toString(), true);
-    loose.feat(ann, "d", "hard", Moment.BOSS, fifth, List.of("Ann"));
+    loose.feat(ann, "d", "hard", "golem", Moment.BOSS, fifth, List.of("Ann"));
     verify(lockers, times(7)).owe(eq(locker), any());
   }
 
@@ -527,7 +591,8 @@ public class RewardsTest {
     verify(lockers).file(locker, sword);
     assertEquals(5, locker.marks());
     assertEquals(1, locker.weekRuns("delve"));
-    verify(ann).sendMessage("§b+5 dungeon marks §7(5 in your locker)");
+    verify(ann).sendActionBar(net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection()
+        .deserialize("§b+5 dungeon marks §7(5 in your locker)"));
     // a second find of the same run: rolls as the run did, counts it no more
     RunRewards.Find again = r.find(ann, "delve", 1, Moment.BOSS, run, 1);
     r.deliver(ann, again, "delve", 1, run, 1, false);
@@ -643,6 +708,8 @@ public class RewardsTest {
       assertEquals(64, em.getAmount());
       assertEquals(1, r.icon(new RunRewards.Find(Moment.ELITE, 0, "x", 1, 0, false, List.of(), List.of(), true)).getAmount());
       assertEquals(org.bukkit.Material.PAPER, r.icon(RunRewards.Find.of(Moment.BOSS)).getType());
+      assertEquals(List.of(helm, helm), r.items(new RunRewards.Find(Moment.BOSS, 0, "x", 1, 0, true, List.of(new byte[] {1}),
+          List.of(new byte[] {1}), true)), "its gear, then its spoils");
       assertEquals(org.bukkit.Material.BUNDLE, r.icon(RunRewards.Find.spoils(1)).getType());
       // a drop of a known rarity is tagged with its value
       ItemStack iron = spy(new ItemStack(org.bukkit.Material.IRON_SWORD));

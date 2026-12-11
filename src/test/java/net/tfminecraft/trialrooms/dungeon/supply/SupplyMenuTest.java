@@ -90,7 +90,7 @@ class SupplyMenuTest {
     assertTrue(text(m.getInventory().getItem(SupplyMenu.INFO).getItemMeta().displayName()).contains("0/2 slots"));
     assertTrue(lore(m.getInventory().getItem(SupplyMenu.SHOP)).contains("buy one for 2 marks"));
     assertTrue(lore(m.getInventory().getItem(SupplyMenu.SHOP + 1)).contains("for 1 mark|"));
-    assertTrue(lore(m.getInventory().getItem(SupplyMenu.SHOP + 1)).contains("Sold for: seithr"));
+    assertTrue(lore(m.getInventory().getItem(SupplyMenu.SHOP + 1)).contains("Only for: seithr"));
     assertEquals(Material.GRAY_STAINED_GLASS_PANE, m.getInventory().getItem(SupplyMenu.POUCH).getType());
     m.click(SupplyMenu.SHOP, true);
     assertTrue(ann.nextMessage().contains("cost 10 marks; you have 3"));
@@ -113,7 +113,7 @@ class SupplyMenuTest {
     assertEquals(2, SupplyMenu.slots(locker, settings));
     locker.out("potion", 1);
     m.render();
-    assertTrue(lore(m.getInventory().getItem(SupplyMenu.SHOP)).contains("(1 in your run)"));
+    assertTrue(lore(m.getInventory().getItem(SupplyMenu.SHOP)).contains("· 1 in your run"));
     // a save that fails takes the purchase back
     saves.set(false);
     int marks = locker.marks();

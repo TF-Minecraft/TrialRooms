@@ -115,7 +115,7 @@ class EventsTest {
     click(a, p1);
     h.ticks(2);
     assertTrue(ev.done);
-    assertTrue(h.said(a, "The last brazier blazes"));
+    assertTrue(h.said(a, "The last brazier is lit"));
     before = h.spawned.size();
     h.now.addAndGet(3000);
     h.ticks(1);
@@ -206,7 +206,7 @@ class EventsTest {
     Fights.Encounter enc = ar.encounters.get(fight);
     int first = enc.alive.size();
     assertTrue(first > 0, "the first group comes at once");
-    assertEquals(1, a.getBossBars().size());
+    assertEquals(2, a.getBossBars().size(), "the hold's bar and the run's clock");
     killAll(enc);
     h.ticks(1);
     assertEquals(DungeonRun.Room.ACTIVE, ar.run.room(fight), "killing them all is not enough");
@@ -215,9 +215,9 @@ class EventsTest {
     assertFalse(enc.alive.isEmpty(), "another group");
     h.now.addAndGet(7000);
     h.ticks(1);
-    assertTrue(h.said(a, "You held the room"));
+    assertTrue(h.said(a, "Room held"));
     verify(h.mobs, atLeastOnce()).remove(any());
-    assertTrue(a.getBossBars().isEmpty());
+    assertEquals(1, a.getBossBars().size(), "only the run's clock");
     h.ticks(1);
     assertEquals(DungeonRun.Room.CLEARED, ar.run.room(fight));
   }
@@ -228,7 +228,7 @@ class EventsTest {
     PlayerMock a = h.player("Ann");
     RunManager.ActiveRun ar = h.enter(a, h.room(RoomType.COMBAT));
     h.ticks(1);
-    assertEquals(1, a.getBossBars().size());
+    assertEquals(2, a.getBossBars().size(), "the hold's bar and the run's clock");
     h.runs.end(ar, false, null);
     assertTrue(a.getBossBars().isEmpty());
   }
@@ -239,7 +239,7 @@ class EventsTest {
     PlayerMock a = h.player("Ann");
     h.enter(a, h.room(RoomType.COMBAT));
     h.ticks(1);
-    assertEquals(1, a.getBossBars().size());
+    assertEquals(2, a.getBossBars().size(), "the hold's bar and the run's clock");
     assertTrue(h.runs.leave(a));
     assertTrue(a.getBossBars().isEmpty());
   }
@@ -250,7 +250,7 @@ class EventsTest {
     PlayerMock a = h.player("Ann");
     int fight = h.room(RoomType.COMBAT);
     RunManager.ActiveRun ar = h.enter(a, fight);
-    assertTrue(h.said(a, "Rune stones wake"));
+    assertTrue(h.said(a, "Rune stones:"));
     Events.RoomEvent ev = ar.events.get(fight);
     Fights.Encounter enc = ar.encounters.get(fight);
     assertTrue(enc.alive.isEmpty(), "no fight of its own");
@@ -265,7 +265,7 @@ class EventsTest {
     assertEquals(-1, ev.showStep);
     // a mistake: a group, a pause, the order again
     click(a, ev.props.get(wrong));
-    assertTrue(h.said(a, "The stones go dark"));
+    assertTrue(h.said(a, "Wrong stone"));
     assertEquals(1, enc.alive.size());
     assertEquals(4, ev.pause);
     click(a, ev.props.get(right));
@@ -291,12 +291,12 @@ class EventsTest {
     assertEquals(right, ev.flash);
     click(a, ev.props.get(right)); // a held click or a second player: the same stone again is ignored
     assertEquals(1, ev.runes.progress());
-    assertFalse(h.said(a, "The stones go dark"));
+    assertFalse(h.said(a, "Wrong stone"));
     h.ticks(1);
     assertEquals(-1, ev.flash);
     click(a, ev.props.get(ev.runes.stone(1)));
     assertTrue(ev.done);
-    assertTrue(h.said(a, "The stones answer together"));
+    assertTrue(h.said(a, "Stones solved"));
     killAll(enc);
     h.ticks(1);
     assertEquals(DungeonRun.Room.CLEARED, ar.run.room(fight));

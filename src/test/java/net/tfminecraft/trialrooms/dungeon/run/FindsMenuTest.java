@@ -55,22 +55,100 @@ class FindsMenuTest {
     return out;
   }
 
-  @Test
-  void anItemKeepsItsOwnLoreAboveTheScreensLines() {
-    ItemStack named = new ItemStack(Material.DIAMOND_SWORD);
-    named.editMeta(m -> m.lore(List.of(net.kyori.adventure.text.Component.text("Damage +12"))));
-    when(runs.icon(ring)).thenReturn(named);
-    RunFinds.Held h = new RunFinds.Held();
-    h.banked.add(ring);
-    when(runs.heldBy(ann)).thenReturn(h);
-    FindsMenu m = new FindsMenu(runs, plugin, ann, FindsMenu.Mode.VIEW);
-    m.open();
-    assertEquals(List.of("Damage +12", "Value 50", "Banked"), lore(m.getInventory().getItem(9)));
-    assertEquals(List.of("Damage +12"), lore(named), "the icon itself is left alone");
+  static ItemStack item(Material m, int n, String name, String... lore) {
+    ItemStack it = new ItemStack(m, n);
+    it.editMeta(meta -> {
+      if (name != null) {
+        meta.displayName(net.kyori.adventure.text.Component.text(name));
+      }
+      meta.lore(java.util.Arrays.stream(lore).map(l -> (net.kyori.adventure.text.Component) net.kyori.adventure.text.Component.text(l)).toList());
+    });
+    return it;
+  }
+
+  static String name(ItemStack it) {
+    return PlainTextComponentSerializer.plainText().serialize(it.getItemMeta().displayName());
   }
 
   @Test
-  void theViewShowsWhatIsCarriedAndWhatIsBanked() {
+  void eachItemShowsOnItsOwnTheSameItemsStackAndMarksSitInTheCorner() {
+    ItemStack sword = item(Material.DIAMOND_SWORD, 1, "Rimebound Blade", "Damage +12");
+    ItemStack shard = item(Material.PRISMARINE_SHARD, 5, "Frost Shard");
+    ItemStack coin = item(Material.GOLD_NUGGET, 40, "Seithr Coin");
+    Find gear = new Find(RunRewards.Moment.BOSS, 0, "Rimebound Blade and 8 marks", 50, 8, true, List.of(new byte[0]), List.of(), true);
+    Find room1 = new Find(null, 0.5, "Spoils", 30, 0, false, List.of(), List.of(new byte[0]), true);
+    Find room2 = new Find(null, 0.5, "Spoils", 30, 0, false, List.of(), List.of(new byte[0]), true);
+    Find pending = Find.of(RunRewards.Moment.EVENT);
+    when(runs.items(gear)).thenReturn(List.of(sword));
+    when(runs.items(room1)).thenReturn(List.of(shard, coin));
+    when(runs.items(room2)).thenReturn(List.of(shard.clone(), coin.clone()));
+    RunFinds.Held h = new RunFinds.Held();
+    h.carried.add(gear);
+    h.carried.add(room1);
+    h.carried.add(pending);
+    h.banked.add(room2);
+    h.banked.add(event);
+    when(runs.heldBy(ann)).thenReturn(h);
+    when(runs.lootRules(ann)).thenReturn(List.of("Your worn gear stays in the dungeon.", "Banked finds come home."));
+    FindsMenu m = new FindsMenu(runs, plugin, ann, FindsMenu.Mode.VIEW);
+    m.open();
+    var inv = m.getInventory();
+    assertEquals(List.of("event find", "", "Value 0", "✖ Carried: lost if you fall"), lore(inv.getItem(9)),
+        "a find rolled once home is one icon");
+    assertEquals(List.of("Damage +12", "", "✖ Carried: lost if you fall"), lore(inv.getItem(10)), "its own lore, then where it is");
+    assertEquals(List.of("Damage +12"), lore(sword), "the item itself is left alone");
+    assertEquals(5, inv.getItem(11).getAmount());
+    assertEquals(40, inv.getItem(12).getAmount());
+    assertEquals(5, inv.getItem(13).getAmount(), "banked apart from carried");
+    assertEquals(List.of("", "✔ Banked: safe"), lore(inv.getItem(13)));
+    assertEquals(Material.EMERALD, inv.getItem(FindsMenu.MARKS).getType(), "no mark art: an emerald");
+    assertEquals(16, inv.getItem(FindsMenu.MARKS).getAmount());
+    assertEquals("Dungeon marks", name(inv.getItem(FindsMenu.MARKS)));
+    assertEquals(List.of("Carried: 8 · lost if you fall", "Banked: 8"), lore(inv.getItem(FindsMenu.MARKS)));
+    // the same items from many rooms make one stack, past a stack's size
+    h.carried.clear();
+    h.banked.clear();
+    for (int i = 0; i < 3; i++) {
+      h.banked.add(room1);
+    }
+    when(runs.markLook()).thenReturn(new ItemStack(Material.PAPER));
+    when(runs.lootRules(ann)).thenReturn(List.of());
+    m.render();
+    assertEquals(15, inv.getItem(9).getAmount());
+    assertEquals(64, inv.getItem(10).getAmount());
+    assertEquals(List.of("", "120 in all", "✔ Banked: safe"), lore(inv.getItem(10)));
+    assertNull(inv.getItem(FindsMenu.MARKS), "no marks: no corner");
+    h.banked.add(event);
+    m.render();
+    assertEquals(Material.PAPER, inv.getItem(FindsMenu.MARKS).getType(), "the mark's art");
+    assertEquals(List.of("Banked: 8"), lore(inv.getItem(FindsMenu.MARKS)));
+    // more than fit
+    h.banked.clear();
+    for (int i = 0; i < 40; i++) {
+      h.carried.add(pending);
+      h.banked.add(Find.of(RunRewards.Moment.BOSS));
+    }
+    m.render();
+    assertNotNull(inv.getItem(FindsMenu.FIRST + FindsMenu.SHOWN - 1));
+    assertNull(inv.getItem(FindsMenu.FIRST + FindsMenu.SHOWN), "as many as fit");
+    h.carried.clear();
+    h.banked.clear();
+    List<ItemStack> many = new ArrayList<>();
+    for (int i = 0; i < 40; i++) {
+      many.add(item(Material.PAPER, 1, "Page " + i));
+    }
+    when(runs.items(room1)).thenReturn(many);
+    h.banked.add(room1);
+    m.render();
+    assertNull(inv.getItem(FindsMenu.FIRST + FindsMenu.SHOWN));
+    m.click(9, false); // a screen to look at
+    when(runs.heldBy(ann)).thenReturn(null);
+    m.render();
+    assertTrue(inv.isEmpty(), "out of the run: nothing to show");
+  }
+
+  @Test
+  void theViewSumsTheValues() {
     RunFinds.Held h = new RunFinds.Held();
     h.carried.add(event);
     h.banked.add(spoils);
@@ -80,26 +158,28 @@ class FindsMenuTest {
     FindsMenu m = new FindsMenu(runs, plugin, ann, FindsMenu.Mode.VIEW);
     m.open();
     assertSame(m, ann.getOpenInventory().getTopInventory().getHolder());
-    assertTrue(lore(m.getInventory().getItem(FindsMenu.INFO)).contains("Carried: value 10 · Banked: value 80"));
-    assertEquals(List.of("8 dungeon marks", "Value 10", "Carried: lost if you fall"), lore(m.getInventory().getItem(9)));
-    assertEquals(List.of("Spoils: 9 Ignitium", "Value 30", "Banked"), lore(m.getInventory().getItem(10)));
-    assertEquals(List.of("Value 50", "Banked"), lore(m.getInventory().getItem(11)), "an item names itself");
-    m.click(9, false); // a screen to look at
-    for (int i = 0; i < 40; i++) {
-      h.carried.add(event);
-    }
-    m.render();
-    assertNotNull(m.getInventory().getItem(FindsMenu.FIRST + FindsMenu.SHOWN - 1));
-    assertNull(m.getInventory().getItem(FindsMenu.FIRST + FindsMenu.SHOWN), "as many as fit");
-    h.carried.clear();
-    for (int i = 0; i < 40; i++) {
-      h.banked.add(spoils);
-    }
-    m.render();
-    assertNull(m.getInventory().getItem(FindsMenu.FIRST + FindsMenu.SHOWN));
-    when(runs.heldBy(ann)).thenReturn(null);
-    m.render();
-    assertTrue(m.getInventory().isEmpty(), "out of the run: nothing to show");
+    assertTrue(lore(m.getInventory().getItem(FindsMenu.INFO)).containsAll(List.of("Carried value: 10", "Banked value: 80")));
+  }
+
+  @Test
+  void theWayOutShowsEachFindOnOneIcon() {
+    ItemStack shard = item(Material.PRISMARINE_SHARD, 5, "Frost Shard", "Cold to the touch");
+    Find bag = new Find(null, 0.5, "Spoils", 30, 0, false, List.of(), List.of(new byte[0]), true);
+    Find blade = new Find(RunRewards.Moment.BOSS, 0, "Blade and 4 marks", 40, 4, true, List.of(new byte[0]), List.of(), true);
+    when(runs.items(bag)).thenReturn(List.of(shard, shard.clone(), new ItemStack(Material.STRING, 2)));
+    when(runs.items(blade)).thenReturn(List.of(item(Material.IRON_SWORD, 1, null, "Sharp")));
+    when(runs.exitOffer(ann)).thenReturn(new RunFinds.Offer(List.of(), List.of(bag, blade, event, Find.of(RunRewards.Moment.BOSS)), 400));
+    FindsMenu m = new FindsMenu(runs, plugin, ann, FindsMenu.Mode.EXIT);
+    m.open();
+    var inv = m.getInventory();
+    assertEquals(Material.BUNDLE, inv.getItem(9).getType());
+    assertEquals("Room spoils", name(inv.getItem(9)));
+    assertEquals(List.of("10× Frost Shard", "2× String", "", "Value 30", "Click to take it"), lore(inv.getItem(9)),
+        "the items listed, not one item's lore");
+    assertEquals(List.of("Sharp", "+4 dungeon marks", "", "Value 40", "Click to take it"), lore(inv.getItem(10)));
+    assertEquals("8 dungeon marks", name(inv.getItem(11)));
+    assertEquals(List.of("boss find", "", "Value 0", "Click to take it"), lore(inv.getItem(12)));
+    assertEquals("Iron sword", FindsMenu.nameOf(new ItemStack(Material.IRON_SWORD)));
   }
 
   @Test
@@ -108,8 +188,8 @@ class FindsMenuTest {
     when(runs.exitOffer(ann)).thenReturn(offer);
     FindsMenu m = new FindsMenu(runs, plugin, ann, FindsMenu.Mode.EXIT);
     m.open();
-    assertTrue(lore(m.getInventory().getItem(FindsMenu.INFO)).contains("· your banked finds, and the finds you pick"));
-    assertEquals(List.of("Value 50", "Comes home"), lore(m.getInventory().getItem(9)));
+    assertTrue(lore(m.getInventory().getItem(FindsMenu.INFO)).containsAll(List.of("· your banked finds", "· the finds you pick")));
+    assertEquals(List.of("Rimebound Ring", "", "Value 50", "Comes home"), lore(m.getInventory().getItem(9)));
     m.click(9, false); // what comes home anyway can't be picked
     m.click(10, false);
     assertEquals(List.of(0), m.picks());
@@ -172,8 +252,8 @@ class FindsMenuTest {
     FindsMenu m = new FindsMenu(runs, plugin, ann, FindsMenu.Mode.INSURE);
     m.open();
     assertTrue(lore(m.getInventory().getItem(FindsMenu.INFO)).contains("Your marks: 0"));
-    assertEquals(List.of("Value 50", "Insured: click to cancel"), lore(m.getInventory().getItem(9)));
-    assertEquals(List.of("Value 30", "Insure for 6 marks"), lore(m.getInventory().getItem(10)));
+    assertEquals(List.of("Value: 50", "Insured · click to cancel"), lore(m.getInventory().getItem(9)));
+    assertEquals(List.of("Value: 30", "Click: insure for 6 marks"), lore(m.getInventory().getItem(10)));
     m.click(10, false);
     assertEquals("§aInsured", ann.nextMessage());
     m.click(8, false);

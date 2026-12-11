@@ -185,6 +185,11 @@ public final class RunListener implements Listener {
     public void onEnemyStruck(EntityDamageEvent event) {
         if (enemyHurt(event) && (runs.incomingFactor(event.getEntity()) <= 0 || runs.damageCap(event.getEntity()) <= 0)) {
             event.setCancelled(true);
+            Player by = attacker(event);
+            if (by != null) { // (its guard is up: say so, so the hit isn't simply lost)
+                RunManager.notice(by, "§bIts guard is up: the blow glances off.");
+                by.playSound(event.getEntity().getLocation(), "minecraft:item.shield.block", 1f, 1f);
+            }
         }
     }
 
@@ -223,6 +228,14 @@ public final class RunListener implements Listener {
     public void onEnemyHurtDone(EntityDamageEvent event) {
         if (runs.inDungeonWorld(event.getEntity()) && runs.isRunMob(event.getEntity())) {
             runs.mobHurt(event.getEntity(), attacker(event), event.getFinalDamage());
+        }
+    }
+
+    /** Counts what run members took, for the run's summary. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPlayerHurtDone(EntityDamageEvent event) {
+        if (event.getEntity() instanceof Player p && runs.inDungeonWorld(p)) {
+            runs.playerHurt(p, event.getFinalDamage());
         }
     }
 
@@ -367,8 +380,34 @@ public final class RunListener implements Listener {
             // No loot from run mobs until dungeon loot joins the act system.
             event.getDrops().clear();
             event.setDroppedExp(0);
-            runs.mobDied(event.getEntity());
+            runs.mobDied(event.getEntity(), event.getEntity().getKiller());
         }
+    }
+
+    /** The dungeon map stays with its player. */
+    @EventHandler(ignoreCancelled = true)
+    public void onDrop(org.bukkit.event.player.PlayerDropItemEvent event) {
+        if (DungeonMap.is(event.getItemDrop().getItemStack())) {
+            event.setCancelled(true);
+        }
+    }
+
+    /**
+     * A leader asked for their party's name: their next chat line is the name, not chat.
+     * Uses legacy AsyncPlayerChatEvent at LOWEST so we intercept before RPCharacters'
+     * ChatManager/VanillaChatKillSwitch (which run on AsyncPlayerChatEvent at MONITOR and
+     * cancel before Paper's AsyncChatEvent sees it).
+     */
+    @SuppressWarnings("deprecation")
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onChat(org.bukkit.event.player.AsyncPlayerChatEvent event) {
+        Player p = event.getPlayer();
+        if (!runs.awaitingName(p)) {
+            return;
+        }
+        event.setCancelled(true);
+        String text = event.getMessage();
+        plugin.getServer().getScheduler().runTask(plugin, () -> runs.nameParty(p, text));
     }
 
     @EventHandler

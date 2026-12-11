@@ -39,6 +39,7 @@ import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.tfminecraft.trialrooms.dungeon.DungeonModule;
 import net.tfminecraft.trialrooms.dungeon.event.EventKind;
+import net.tfminecraft.trialrooms.dungeon.fight.BossDef;
 import net.tfminecraft.trialrooms.dungeon.event.EventPlanner;
 import net.tfminecraft.trialrooms.dungeon.generator.DungeonLayout;
 import net.tfminecraft.trialrooms.dungeon.load.DungeonKit;
@@ -126,6 +127,12 @@ public final class RunManager {
         final Set<Entity> extras = new HashSet<>();
         /** Damage each player dealt to the run's enemies, for the run log. */
         final Map<UUID, Double> damage = new HashMap<>();
+        /** Kills, damage taken, falls and revives of each member. */
+        final RunStats stats = new RunStats();
+        /** How long the run took to the vault (-1 until it gets there). */
+        long tookMs = -1;
+        /** Members still in the run when it reached the vault: the clear is theirs. */
+        final Set<UUID> wonBy = new HashSet<>();
         double healthFactor = 1;
         /** Fight budget multiplier for the party's size. */
         double enemyFactor = 1;
@@ -162,8 +169,13 @@ public final class RunManager {
         double spoilHours;
         /** Hours of play the run's cleared rooms have earned so far (paid as real time allows). */
         double dueHours;
-        /** Whether the run counts for the leaderboards (a gate run, not a staff start). */
+        /** Whether the run counts for the leaderboards (a gate run, not a staff start, no staff or creative play). */
         boolean ranked;
+        /** The party's name on the leaderboards ("" for none). */
+        String partyName = "";
+        /** The times the run's clock is held against: the board's record and the party's best (-1: none). */
+        long recordMs = -1;
+        long partyBestMs = -1;
         /** Who entered the run, by display name, for the leaderboards and trophies. */
         final Map<UUID, String> party = new LinkedHashMap<>();
         /** This week's affixes on this run, and their numbers. */
@@ -275,9 +287,10 @@ public final class RunManager {
             task.cancel();
         }
         for (ActiveRun ar : new ArrayList<>(runs.values())) {
-            end(ar, true, true, "§cThe dungeon fades as the world shifts. Your key is returned.");
+            end(ar, true, true, "§cThe server is restarting, so the run ends here. Your key is returned and nothing you found is lost.");
         }
         bars.hideOlder(Long.MAX_VALUE); // no tick will take them down any more
+        clocks.hideOlder(Long.MAX_VALUE);
         if (lockers != null) {
             lockers.flush();
         }
@@ -454,6 +467,12 @@ public final class RunManager {
         return runs.values().stream().anyMatch(ar -> fights.marked(ar, e));
     }
 
+    /** Difficulty tier of the run this mob belongs to (1 outside any run). */
+    public int mobTier(Entity e) {
+        ActiveRun ar = byMob.get(e.getUniqueId());
+        return ar == null ? 1 : ar.rules.tier();
+    }
+
     public boolean isRunMob(Entity e) {
         return byMob.containsKey(e.getUniqueId())
                 || e.getPersistentDataContainer().has(mobKey, PersistentDataType.STRING);
@@ -467,8 +486,76 @@ public final class RunManager {
 
     // ------------------------------------------------------------------ entering
 
-    /** A player used a gate block: a dungeon with difficulties asks which first. */
+    /** A party name given at a gate, and when. */
+    record Named(String name, long atMs) {
+    }
+
+    /** How long a name given at a gate stays good for opening it. */
+    static final long NAME_MS = 120_000;
+    /** A leader asked for a party name: the gate they used, and when. */
+    record Asked(GateStore.Gate gate, long atMs) {
+    }
+
+    /** Leaders asked for a party name (read from chat threads too). */
+    private final Map<UUID, Asked> askedName = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<UUID, Named> named = new HashMap<>();
+
+    /** Whether a player was asked for their party's name (their next chat line is it). */
+    public boolean awaitingName(Player p) {
+        Asked a = askedName.get(p.getUniqueId());
+        return a != null && clock.getAsLong() - a.atMs() < NAME_MS;
+    }
+
+    /** A name for the leaderboards: 3 to 24 letters, digits and spaces; null when it is not one. */
+    static String partyName(String text) {
+        String name = text.trim().replaceAll("\\s+", " ");
+        return name.matches("[A-Za-z0-9 ]{3,24}") ? name : null;
+    }
+
+    /** The leader names their party: the gate they used opens. Returns false when nobody asked. */
+    public boolean nameParty(Player p, String text) {
+        if (!awaitingName(p)) {
+            return false;
+        }
+        GateStore.Gate gate = askedName.get(p.getUniqueId()).gate();
+        String name = partyName(text);
+        if (name == null) {
+            p.sendMessage("§cA party name has 3 to 24 letters, numbers and spaces. Type another.");
+            return true;
+        }
+        askedName.remove(p.getUniqueId());
+        named.put(p.getUniqueId(), new Named(name, clock.getAsLong()));
+        records.lastName(p.getUniqueId(), name);
+        p.sendMessage("§7Your party goes on the boards as §f" + name + "§7.");
+        useGate(p, gate);
+        return true;
+    }
+
+    /** Asks a leader for their party's name before the gate opens (once more each time). */
+    private boolean askName(Player p, GateStore.Gate gate) {
+        UUID leader = characters.partyLeader(p);
+        Named given = named.get(p.getUniqueId());
+        if (records == null || inRun(p) || leader != null && !leader.equals(p.getUniqueId())
+                || given != null && clock.getAsLong() - given.atMs() < NAME_MS) {
+            return false;
+        }
+        askedName.put(p.getUniqueId(), new Asked(gate, clock.getAsLong()));
+        Component ask = Component.text("Name your party for the leaderboards: type it in chat.", NamedTextColor.GOLD);
+        String last = records.lastName(p.getUniqueId());
+        if (last != null) {
+            ask = ask.append(Component.text(" [" + last + "]", NamedTextColor.AQUA)
+                    .clickEvent(ClickEvent.runCommand("/tr dungeon name " + last))
+                    .hoverEvent(HoverEvent.showText(Component.text("Use your last name again"))));
+        }
+        p.sendMessage(ask);
+        return true;
+    }
+
+    /** A player used a gate block: their party is named first, then a dungeon with difficulties asks which. */
     public void useGate(Player p, GateStore.Gate gate) {
+        if (askName(p, gate)) {
+            return;
+        }
         RecipeLoader.Entry entry = module.recipes().get(gate.recipe());
         if (entry != null && !entry.difficulties().isEmpty() && !inRun(p)) {
             new DifficultyMenu(this, plugin, p, gate, entry).open();
@@ -595,7 +682,7 @@ public final class RunManager {
         for (Player m : group) {
             chosen.put(m.getUniqueId(), characters.activeCharacterId(m));
             starting.add(m.getUniqueId());
-            m.sendMessage("§7The gate stirs...");
+            m.sendMessage("§7Opening the dungeon...");
         }
         pendingStarts++;
         placer.place().whenComplete((arrival, error) -> {
@@ -604,7 +691,7 @@ public final class RunManager {
             if (error != null) {
                 placer.release();
                 plugin.getLogger().warning("[dungeons] a run of " + recipeId + " failed to build: " + error);
-                group.forEach(m -> m.sendMessage("§cThe gate shudders and stays shut."));
+                group.forEach(m -> m.sendMessage("§cThe dungeon failed to build. Try the gate again, and tell staff if it keeps failing."));
                 return;
             }
             if (!keyPath.isBlank() && (!leader.isOnline() || !keys.take(leader, keyPath))) {
@@ -618,7 +705,9 @@ public final class RunManager {
                     placer.originY(), placer.originZ());
             ActiveRun ar = new ActiveRun(run, geo, placer, kit, rules, leader.getUniqueId(), keyPath, arrival);
             ar.difficulty = difficulty;
-            ar.ranked = ranked;
+            ar.ranked = ranked && group.stream().noneMatch(RunManager::staffPlay);
+            Named name = named.remove(leader.getUniqueId());
+            ar.partyName = name == null ? "" : name.name();
             ar.banking = difficulty == null ? null : difficulty.banking();
             ar.gearAtRisk = difficulty != null && difficulty.gearAtRisk();
             ar.boost = difficulty == null ? 1 : difficulty.boost();
@@ -645,7 +734,8 @@ public final class RunManager {
             if (lobby) {
                 // the arrival is in the START room, never a fight room (the generator always starts there)
                 ar.lobbyRoom = geo.roomAt(arrival.getX(), arrival.getZ());
-                ar.lobbyUntilMs = clock.getAsLong() + settings().lobbySeconds() * 1000L;
+                // no countdown until someone is ready; a party nobody readies opens on its own, late
+                ar.lobbyUntilMs = clock.getAsLong() + IDLE_LOBBIES * settings().lobbySeconds() * 1000L;
                 setDoors(ar, ar.lobbyRoom, false, true);
             }
             int n = 0;
@@ -663,7 +753,7 @@ public final class RunManager {
                     run.leave(m.getUniqueId());
                     byPlayer.remove(m.getUniqueId());
                     files.clearReturn(m.getUniqueId(), charId);
-                    m.sendMessage("§cSomething held you back at the gate.");
+                    m.sendMessage("§cYou couldn't be moved into the dungeon. Try the gate again.");
                     continue;
                 }
                 n++;
@@ -694,7 +784,10 @@ public final class RunManager {
             if (n == 0) {
                 end(ar, true, null);
             } else if (!lobby) {
-                supplies.handOut(ar, online(ar).stream().filter(p -> isPlayingMember(ar, p)).toList());
+                pace(ar);
+                List<Player> here = online(ar).stream().filter(p -> isPlayingMember(ar, p)).toList();
+                supplies.handOut(ar, here);
+                handMaps(here);
             }
         });
     }
@@ -789,6 +882,11 @@ public final class RunManager {
             if (ar.run.state() != DungeonRun.State.FAILED) {
                 step(ar, now);
             }
+            if (ar.run.state() == DungeonRun.State.COMPLETE) {
+                stepOut(ar);
+            } else if (ar.run.state() == DungeonRun.State.RUNNING && ar.lobbyRoom < 0) {
+                showClock(ar, now);
+            }
             DungeonRun.State state = ar.run.state();
             if (state != DungeonRun.State.RUNNING && state != DungeonRun.State.ENDED
                     && (now >= ar.finishAtMs || ar.run.present().isEmpty())) {
@@ -797,6 +895,39 @@ public final class RunManager {
         }
         supplies.prune(byPlayer::containsKey);
         bars.hideOlder(now);
+        clocks.hideOlder(now);
+    }
+
+    /** The run's clock at the top of the screen: its time, held against the party's best and the record. */
+    final Bars clocks = new Bars();
+    /** The run map handed out when the doors open. */
+    final DungeonMap map = new DungeonMap(this);
+
+    /** Looks up the times a run races, as its doors open. */
+    private void pace(ActiveRun ar) {
+        if (records != null) {
+            String d = ar.difficulty == null ? null : ar.difficulty.id();
+            Records.Clear best = records.best(ar.run.recipeId(), d);
+            ar.recordMs = best == null ? -1 : best.millis();
+            ar.partyBestMs = records.partyBest(ar.run.recipeId(), d, ar.partyName);
+        }
+    }
+
+    private void showClock(ActiveRun ar, long now) {
+        long took = now - ar.openedMs;
+        long against = ar.partyBestMs > 0 ? ar.partyBestMs : ar.recordMs;
+        StringBuilder text = new StringBuilder("⌛ ").append(Records.time(took));
+        if (ar.partyBestMs > 0) {
+            text.append("  ·  your best ").append(Records.time(ar.partyBestMs));
+        }
+        if (ar.recordMs > 0) {
+            text.append("  ·  record ").append(Records.time(ar.recordMs));
+        }
+        double progress = against > 0 ? (double) took / against : 0;
+        BossBar.Color color = against <= 0 ? BossBar.Color.WHITE : took <= against ? BossBar.Color.GREEN : BossBar.Color.RED;
+        for (Player p : online(ar)) {
+            clocks.show(p, text.toString(), progress, color, now);
+        }
     }
 
     private void step(ActiveRun ar, long now) {
@@ -821,6 +952,9 @@ public final class RunManager {
                 // count as playing, and the grace time runs until they come back.
                 run.offline(m.id(), now);
                 continue;
+            }
+            if (staffPlay(p)) {
+                ar.ranked = false; // (staff tools or creative play: the time proves nothing)
             }
             int room = ar.geo.roomAt(p.getLocation().getX(), p.getLocation().getZ());
             if (room != m.room()) {
@@ -884,7 +1018,14 @@ public final class RunManager {
                         .hoverEvent(HoverEvent.showText(Component.text("The doors open once everyone is ready"))));
     }
 
-    /** While the party gets ready: a bar of who is, and the doors open once all are (or time runs out). */
+    /** How many lobby times a lobby nobody readies waits before its doors open anyway. */
+    static final int IDLE_LOBBIES = 5;
+
+    /**
+     * While the party gets ready: a bar of who is, and the doors open once all are. The first one
+     * ready starts the lobby time for the rest; with nobody ready, the doors open on their own only
+     * after {@link #IDLE_LOBBIES} lobby times (the last minute counted down).
+     */
     private void lobby(ActiveRun ar, long now) {
         List<Player> here = new ArrayList<>();
         for (Player p : online(ar)) {
@@ -898,9 +1039,11 @@ public final class RunManager {
             return;
         }
         long seconds = (ar.lobbyUntilMs - now + 999) / 1000;
+        String wait = ready > 0 ? "the doors open in " + seconds + "s"
+                : seconds <= 60 ? "the doors open by themselves in " + seconds + "s" : "click [Ready] when you are";
         for (Player p : here) {
-            bars.show(p, "Ready " + ready + "/" + here.size() + "  ·  the doors open in " + seconds + "s",
-                    (double) ready / here.size(), BossBar.Color.GREEN, now);
+            bars.show(p, "Ready " + ready + "/" + here.size() + "  ·  " + wait,
+                    (double) ready / Math.max(1, here.size()), BossBar.Color.GREEN, now);
         }
     }
 
@@ -908,14 +1051,24 @@ public final class RunManager {
         List<Player> here = online(ar).stream().filter(p -> isPlayingMember(ar, p)).toList();
         finds.doorsOpen(ar, here);
         supplies.handOut(ar, here);
+        handMaps(here);
         setDoors(ar, ar.lobbyRoom, false, false);
         ar.lobbyRoom = -1;
         ar.openedMs = clock.getAsLong();
+        pace(ar);
         ar.ready.clear();
         for (Player p : online(ar)) {
             p.playSound(p.getLocation(), "minecraft:block.iron_door.open", 1f, 1f);
         }
-        tell(ar, "§aThe doors open. Good hunting.");
+        tell(ar, "§aThe doors are open.");
+    }
+
+    private void handMaps(List<Player> here) {
+        for (Player p : here) {
+            if (!map.give(p)) {
+                notice(p, "§7No room in your pack for the dungeon map.");
+            }
+        }
     }
 
     /** A member says they are ready. False when their run has no lobby open. */
@@ -925,7 +1078,9 @@ public final class RunManager {
             return false;
         }
         if (ar.ready.add(p.getUniqueId())) {
-            tell(ar, "§7" + p.getName() + " is ready.");
+            notice(ar, "§7" + p.getName() + " is ready.");
+            // the first one ready starts the time for the rest
+            ar.lobbyUntilMs = Math.min(ar.lobbyUntilMs, clock.getAsLong() + settings().lobbySeconds() * 1000L);
         }
         return true;
     }
@@ -944,14 +1099,14 @@ public final class RunManager {
         RoomType type = ar.run.layout().rooms().get(room).node().type();
         if (type == RoomType.REST && ar.run.checkpoint() != room) {
             ar.run.checkpoint(room);
-            tell(ar, "§aA quiet room. Anyone who falls will wake here.");
+            tip(ar, "§aRest room: §7anyone who falls from now on wakes up here.", "§aRest room reached.");
             if (ar.holding && ar.banking.rest()) {
                 finds.bank(ar);
             }
         } else if (type == RoomType.TREASURE) {
             supplies.treasure(ar, p, room);
             if (ar.holding && ar.banking.treasure() && ar.treasureBanked.add(room)) {
-                tell(ar, "§aA treasure room: its cache keeps what you carry safe.");
+                tip(ar, "§aA treasure room: its cache keeps what you carry safe.", null);
                 finds.bank(ar);
             }
             if (ar.holding && ar.exits.contains(room) && ar.exitsShown.add(room)) {
@@ -1147,7 +1302,7 @@ public final class RunManager {
             if (boss) {
                 p.sendMessage("§6The guardian falls. The way to the vault is open.");
             } else if (m.room() == room) {
-                p.sendMessage("§aThe room is clear. The doors open.");
+                notice(p, "§aThe room is clear. The doors open.");
             }
         }
         RunRewards.Moment moment = clearedMoment(type, ar.planned.containsKey(room));
@@ -1202,7 +1357,7 @@ public final class RunManager {
         ar.hintAt.clear();
         for (Player p : online(ar)) {
             Member m = ar.run.member(p.getUniqueId());
-            double[] d = m.playing() ? wayOn(ar, m.room()) : null;
+            double[] d = m.playing() && tips(ar) == 2 ? wayOn(ar, m.room()) : null; // (a hint for the easier runs only)
             if (d == null) {
                 continue;
             }
@@ -1306,6 +1461,7 @@ public final class RunManager {
                     + (ar.run.lives() > 0 ? ": in " + settings().aloneBleedOutSeconds()
                     + " seconds a shared life brings you back." : ", with no lives left."));
         }
+        ar.stats.of(p.getUniqueId()).downs++;
         tell(ar, "§c" + p.getName() + " is down!");
         event(ar, p.getName() + " went down");
         return true;
@@ -1334,7 +1490,8 @@ public final class RunManager {
                 if (ar.run.addRevive(m.id(), STEP_MS, needed)) {
                     clearDowned(ar, d);
                     d.setHealth(Math.max(1.0, d.getAttribute(Attribute.MAX_HEALTH).getValue() * 0.3));
-                    tell(ar, "§a" + reviver.getName() + " brings " + d.getName() + " back up.");
+                    ar.stats.of(reviver.getUniqueId()).revives++;
+                    notice(ar, "§a" + reviver.getName() + " brings " + d.getName() + " back up.");
                     event(ar, reviver.getName() + " revived " + d.getName());
                 } else {
                     double done = (double) ar.run.member(m.id()).reviveMs() / needed;
@@ -1409,7 +1566,8 @@ public final class RunManager {
         }
         clearDowned(ar, down);
         down.setHealth(Math.max(1.0, down.getAttribute(Attribute.MAX_HEALTH).getValue() * 0.3));
-        tell(ar, "§a" + by.getName() + " brings " + down.getName() + " back up with " + with + ".");
+        ar.stats.of(by.getUniqueId()).revives++;
+        notice(ar, "§a" + by.getName() + " brings " + down.getName() + " back up with " + with + ".");
         event(ar, by.getName() + " revived " + down.getName() + " with " + with);
         return true;
     }
@@ -1573,6 +1731,9 @@ public final class RunManager {
             // A worn loadout stays on only for a member playing their run in the dungeon world.
             lockers.settle(p, m != null && Objects.equals(m.characterId(), charId) && inDungeonWorld(p));
         }
+        if (!inDungeonWorld(p)) {
+            map.take(p); // (out of the dungeon by any way, including restored displaced items: the map stays behind)
+        }
         if (m != null && Objects.equals(m.characterId(), charId)) {
             if (!inDungeonWorld(p)) {
                 unspectate(p); // an out member moved out of the dungeon doesn't stay a spectator
@@ -1582,6 +1743,7 @@ public final class RunManager {
             respawned(p);
             if (m.status() != Status.OUT && ar.lobbyRoom < 0 && ar.run.state() == DungeonRun.State.RUNNING) {
                 supplies.handOut(ar, List.of(p)); // (missed the doors opening: nothing if they got it)
+                handMaps(List.of(p));
             }
             if (m.status() != Status.OUT) {
                 Location fight = wakePoint(ar);
@@ -1706,14 +1868,61 @@ public final class RunManager {
         // its model stands in a barrier (so it can be clicked); without the model, a glowing block
         world().getBlockAt(b[0], b[1], b[2]).setType(look == null ? Material.CRYING_OBSIDIAN : Material.BARRIER, false);
         if (look != null) {
-            ar.extras.add(world().spawn(new Location(world(), b[0] + 0.5, b[1] + 0.5, b[2] + 0.5), org.bukkit.entity.ItemDisplay.class, d -> {
-                d.setItemStack(look);
-                d.setItemDisplayTransform(org.bukkit.entity.ItemDisplay.ItemDisplayTransform.FIXED);
-                d.setBrightness(new org.bukkit.entity.Display.Brightness(15, 15));
-                d.setPersistent(false);
-            }));
+            wayOutModel(ar, b[0], b[1], b[2], look);
         }
-        tell(ar, "§5A way out glimmers in the treasure room. §7Right-click it to leave alone, taking some of your finds.");
+        tip(ar, "§bThis treasure room has a way out. §7Right-click it to leave alone with part of your finds.",
+                "§bA way out is here.");
+    }
+
+    /**
+     * A way out's model standing on a block's floor. Its model is made standing (base at the bottom),
+     * so it is shown as it is, with no item frame turn (which laid it on its side).
+     */
+    private void wayOutModel(ActiveRun ar, int x, int y, int z, ItemStack look) {
+        ar.extras.add(world().spawn(new Location(world(), x + 0.5, y + 0.5, z + 0.5), org.bukkit.entity.ItemDisplay.class, d -> {
+            d.setItemStack(look);
+            d.setItemDisplayTransform(org.bukkit.entity.ItemDisplay.ItemDisplayTransform.NONE);
+            d.setBrightness(new org.bukkit.entity.Display.Brightness(15, 15));
+            d.setPersistent(false);
+        }));
+    }
+
+    /** The vault's ways out, shown once the boss falls: step into one (or right-click by it) to leave. */
+    private void showVaultExits(ActiveRun ar) {
+        ItemStack look = wayOutLook.get();
+        if (look == null) {
+            return;
+        }
+        for (int room = 0; room < ar.run.layout().rooms().size(); room++) {
+            for (double[] e : ar.geo.markers(room, "exit")) {
+                wayOutModel(ar, (int) Math.floor(e[0]), (int) Math.floor(e[1]), (int) Math.floor(e[2]), look);
+            }
+        }
+    }
+
+    /** Whether a spot is within a distance of a won run's exit. */
+    private boolean nearExit(ActiveRun ar, Location l, double within) {
+        for (int room = 0; room < ar.run.layout().rooms().size(); room++) {
+            for (double[] e : ar.geo.markers(room, "exit")) {
+                if (Math.hypot(e[0] - l.getX(), e[2] - l.getZ()) <= within) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Members of a won run who stepped into a way out leave. (The step just before counts anyone
+     * outside the dungeon world as away, so those online here are all inside it.)
+     */
+    private void stepOut(ActiveRun ar) {
+        for (Player p : online(ar)) {
+            if (nearExit(ar, p.getLocation(), 1.0)) {
+                p.sendMessage("§6You leave the dungeon.");
+                leave(p);
+            }
+        }
     }
 
     /** The treasure room whose way out is at a block, or -1. */
@@ -1795,6 +2004,22 @@ public final class RunManager {
         return rewards == null ? new org.bukkit.inventory.ItemStack(org.bukkit.Material.PAPER) : rewards.icon(f);
     }
 
+    /** Every item in a rolled find. */
+    List<ItemStack> items(RunRewards.Find f) {
+        return rewards == null ? List.of() : rewards.items(f);
+    }
+
+    private java.util.function.Supplier<ItemStack> markLook = () -> null;
+
+    /** What dungeon marks look like on screens: an item with the mark's art; null for an emerald. */
+    public void markLook(java.util.function.Supplier<ItemStack> look) {
+        markLook = look;
+    }
+
+    ItemStack markLook() {
+        return markLook.get();
+    }
+
     /** Opens the finds screen: what a player carries and what is banked. */
     public void openFinds(Player p) {
         if (heldBy(p) == null) {
@@ -1861,26 +2086,24 @@ public final class RunManager {
         if (ar == null || ar.run.state() != DungeonRun.State.COMPLETE) {
             return false;
         }
-        Location l = p.getLocation();
-        for (int room = 0; room < ar.run.layout().rooms().size(); room++) {
-            for (double[] e : ar.geo.markers(room, "exit")) {
-                if (Math.hypot(e[0] - l.getX(), e[2] - l.getZ()) <= 2.5) {
-                    p.sendMessage("§6You leave the dungeon.");
-                    return leave(p);
-                }
-            }
+        if (nearExit(ar, p.getLocation(), 2.5)) {
+            p.sendMessage("§6You leave the dungeon.");
+            return leave(p);
         }
         return false;
     }
 
     /** Sends a player to a character's saved return point, or the main world's spawn. */
     void sendBack(Player p, String charId) {
+        clocks.hide(p);
+        map.take(p);
         Location to = files.returnPoint(p.getUniqueId(), charId);
         if (to == null) {
             to = Bukkit.getWorlds().get(0).getSpawnLocation();
         }
         if (lockers != null) {
             lockers.takeOff(p); // dungeon items never leave the dungeon world
+            map.take(p); // (a map put away with the player's own items comes back with them)
         }
         unspectate(p);
         p.removePotionEffect(PotionEffectType.GLOWING);
@@ -1898,23 +2121,43 @@ public final class RunManager {
     private void complete(ActiveRun ar) {
         ar.run.state(DungeonRun.State.COMPLETE);
         ar.finishAtMs = clock.getAsLong() + settings().finishSeconds() * 1000L;
-        tell(ar, "§6The vault is yours. §7Right-click by the exit to leave; everyone is sent back in "
+        tell(ar, "§6The vault is yours. §7Step into the way out to leave. Everyone is sent home in "
                 + settings().finishSeconds() + " seconds.");
+        showVaultExits(ar);
+        forPlaying(ar, "the win title", p -> p.showTitle(net.kyori.adventure.title.Title.title(
+                net.kyori.adventure.text.Component.text("Victory", net.kyori.adventure.text.format.NamedTextColor.GOLD),
+                net.kyori.adventure.text.Component.text("Step into the way out to leave",
+                        net.kyori.adventure.text.format.NamedTextColor.GRAY))));
         recordWin(ar);
         ar.securedParty = stayed(ar);
+        ar.party.keySet().stream().filter(id -> ar.run.member(id).status() != Status.LEFT).forEach(ar.wonBy::add);
         ar.holding = false; // (what is found from now on is paid at once)
         // the boss fell: what each member here carries and banked comes home
         forPlaying(ar, "the finds", p -> finds.payout(ar, p, 1, true, ""));
         long took = clock.getAsLong() - ar.openedMs;
+        ar.tookMs = took;
         boolean underPar = ar.rules.par() > 0 && took <= ar.rules.par() * 60_000;
         if (ar.rules.par() > 0) {
             tell(ar, underPar ? "§a✦ Under par (" + Records.time((long) (ar.rules.par() * 60_000))
-                    + ")! §7The vault favours you." : "§7Par was " + Records.time((long) (ar.rules.par() * 60_000)) + ".");
+                    + "): §7the vault holds better loot." : "§7Par was " + Records.time((long) (ar.rules.par() * 60_000)) + ".");
         }
         reward(ar, RunRewards.Moment.VAULT, underPar);
         feat(ar, RunRewards.Moment.VAULT);
         spoils(ar, true);
         record(ar);
+    }
+
+    /**
+     * The id of the boss a run fights: the same pick as the boss room's (named by the recipe or staff,
+     * else seeded from the run's tier pool). Blank when the kit has no fights or no boss.
+     */
+    static String bossId(ActiveRun ar) {
+        if (ar.kit.fights() == null) {
+            return "";
+        }
+        BossDef b = ar.kit.fights().atTier(ar.rules.tier()).bossFor(ar.rules.boss(), ar.rules.tier(),
+                ar.run.layout().seed());
+        return b == null ? "" : b.id();
     }
 
     /** A feat for each member still playing: trophies and wardrobe skins may come of it. */
@@ -1924,29 +2167,81 @@ public final class RunManager {
         }
         if (rewards != null) {
             String d = ar.difficulty == null ? "" : ar.difficulty.id();
+            String boss = bossId(ar);
             List<String> party = stayed(ar);
             forPlaying(ar, "the " + moment + " cosmetics", p -> {
                 if (ar.run.member(p.getUniqueId()).status() != Status.OUT) { // (spectators carried along get none)
-                    rewards.feat(p, ar.run.recipeId(), d, moment, ar.run.id(), party);
+                    rewards.feat(p, ar.run.recipeId(), d, boss, moment, ar.run.id(), party);
                 }
             });
         }
     }
 
-    /** A won gate run goes on its leaderboard (its dungeon, difficulty and party size); the party hears its time. */
+    /**
+     * How much a run explains: 2 on the easiest difficulty (and runs without one), 1 on the next,
+     * 0 above: harder runs expect players to know the rooms.
+     */
+    static int tips(ActiveRun ar) {
+        int tier = ar.difficulty == null ? 1 : ar.difficulty.tier();
+        return Math.max(0, 3 - tier);
+    }
+
+    /** A room's explanation in chat: in full on easy runs, the short form on the next, a note on the action bar above. */
+    void tip(ActiveRun ar, String full, String brief) {
+        int tips = tips(ar);
+        if (tips == 2) {
+            tell(ar, full);
+        } else if (brief != null) {
+            if (tips == 1) {
+                tell(ar, brief);
+            } else {
+                notice(ar, brief);
+            }
+        }
+    }
+
+    /** A note on a player's action bar (fight and loot news that needs no chat line). */
+    static void notice(Player p, String legacy) {
+        p.sendActionBar(net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection().deserialize(legacy));
+    }
+
+    /** A note on the action bar of every member online. */
+    void notice(ActiveRun ar, String legacy) {
+        online(ar).forEach(p -> notice(p, legacy));
+    }
+
+    /** Whether a player plays as staff (their tools, or creative): such runs go on no board. */
+    static boolean staffPlay(Player p) {
+        return p.hasPermission(STAFF_PERMISSION) || p.getGameMode() == GameMode.CREATIVE;
+    }
+
+    /** The week a time counts for on the weekly boards (ISO weeks, in the server's zone). */
+    public String week() {
+        var day = java.time.Instant.ofEpochMilli(clock.getAsLong()).atZone(java.time.ZoneId.systemDefault());
+        return day.get(java.time.temporal.IsoFields.WEEK_BASED_YEAR) + "-W"
+                + day.get(java.time.temporal.IsoFields.WEEK_OF_WEEK_BASED_YEAR);
+    }
+
+    /** A won ranked run goes on its boards (its dungeon and difficulty, all-time and weekly); the party hears its time. */
     private void record(ActiveRun ar) {
         if (records == null || !ar.ranked) {
             return;
         }
         long millis = clock.getAsLong() - ar.openedMs;
-        List<String> party = stayed(ar);
-        int place = records.add(ar.run.recipeId(), ar.difficulty == null ? null : ar.difficulty.id(), party.size(),
-                new Records.Clear(millis, party, clock.getAsLong()));
-        String board = (ar.difficulty == null ? "" : ar.difficulty.name() + ", ") + size(party.size());
+        Records.Placed placed = records.add(ar.run.recipeId(), ar.difficulty == null ? null : ar.difficulty.id(),
+                new Records.Clear(millis, stayed(ar), clock.getAsLong(), ar.partyName), week());
+        String board = ar.difficulty == null ? "" : " §7(" + ar.difficulty.name() + ")";
         String time = Records.time(millis);
-        tell(ar, place == 1 ? "§6✦ A new record: §f" + time + " §7(" + board + ")"
-                : place > 0 ? "§eYour time: §f" + time + "§7, place " + place + " on the board (" + board + ")"
-                : "§7Your time: " + time + " (" + board + ")");
+        tell(ar, placed.place() == 1 ? "§6✦ A new record: §f" + time + board
+                : placed.place() > 0 ? "§eYour time: §f" + time + "§7, place " + placed.place() + " on the board" + board
+                : placed.weekPlace() > 0 ? "§eYour time: §f" + time + "§7, place " + placed.weekPlace() + " this week" + board
+                : "§7Your time: " + time + board);
+        long before = placed.partyBest();
+        if (before > millis) {
+            tell(ar, "§a" + ar.partyName + "'s best, " + Records.time(before - millis) + " faster than before.");
+        } else if (before >= 0) {
+            tell(ar, "§7" + ar.partyName + "'s best stays " + Records.time(before) + ".");
+        }
     }
 
     /** Who entered the run and has not left it, by display name. */
@@ -2051,7 +2346,7 @@ public final class RunManager {
         }
         ar.run.state(DungeonRun.State.FAILED);
         ar.finishAtMs = clock.getAsLong() + 5000L;
-        tell(ar, "§cYour party has fallen. The dungeon casts you out.");
+        tell(ar, "§cEveryone is down: the run has failed.");
     }
 
     /** Ends a run now, sending everyone inside back. With {@code fault}, the key is refunded. */
@@ -2073,6 +2368,21 @@ public final class RunManager {
         if (ar.lobbyRoom >= 0) {
             new ArrayList<>(ar.insurePaid.keySet()).forEach(id -> finds.refund(ar, id)); // (the doors never opened)
         }
+        // a run that got going (not a stop) gets its summary and counts for everyone's totals
+        boolean counts = (!stop || outcome == DungeonRun.State.COMPLETE) && ar.lobbyRoom < 0 && !ar.party.isEmpty();
+        List<String> summary = counts ? ar.stats.summary(ar.tookMs >= 0 ? ar.tookMs : clock.getAsLong() - ar.openedMs,
+                outcome == DungeonRun.State.COMPLETE ? "§aCleared" : outcome == DungeonRun.State.FAILED ? "§cFailed"
+                        : "§7Ended", ar.party, ar.damage) : List.of();
+        if (counts && records != null) {
+            Map<String, Records.Lifetime> totals = new HashMap<>();
+            for (Member m : ar.run.members()) {
+                if (ar.party.containsKey(m.id())) { // (one whose way in failed never played it)
+                    totals.put(m.characterId(), ar.stats.lifetime(m.id(), ar.wonBy.contains(m.id()),
+                            ar.damage.getOrDefault(m.id(), 0.0)));
+                }
+            }
+            records.addLifetimes(totals);
+        }
         for (Member m : ar.run.members()) {
             byPlayer.remove(m.id(), ar);
             Player p = Bukkit.getPlayer(m.id());
@@ -2080,6 +2390,7 @@ public final class RunManager {
                 if (reason != null) {
                     p.sendMessage(reason);
                 }
+                summary.forEach(p::sendMessage);
                 // what they banked comes home by the difficulty's rules; a fault (a stop) loses nothing
                 finds.payout(ar, p, keep, stop, why);
                 ar.downedAt.remove(m.id());
@@ -2092,6 +2403,8 @@ public final class RunManager {
                 } else if (p != null) {
                     sweep(p); // (online outside: what came home is handed over now)
                 }
+            } else if (p != null && ar.wonBy.contains(m.id())) {
+                summary.forEach(p::sendMessage); // (stepped out by the vault's way out)
             }
         }
         for (Set<Entity> set : ar.roomMobs.values()) {
@@ -2117,10 +2430,40 @@ public final class RunManager {
 
     /** A mob died: forget it right away (the step also catches mobs that vanish other ways). */
     public void mobDied(Entity mob) {
+        mobDied(mob, null);
+    }
+
+    /** As {@link #mobDied(Entity)}, and a run member who struck the killing blow gets the kill. */
+    public void mobDied(Entity mob, Player killer) {
         ActiveRun ar = byMob.remove(mob.getUniqueId());
-        if (ar != null) {
-            fights.died(ar, mob);
+        if (ar == null) {
+            return;
         }
+        if (killer != null && byPlayer.get(killer.getUniqueId()) == ar) {
+            ar.stats.of(killer.getUniqueId()).kills++;
+        }
+        fights.died(ar, mob);
+    }
+
+    /** A run member took damage (counted for the run's summary). */
+    public void playerHurt(Player p, double amount) {
+        ActiveRun ar = byPlayer.get(p.getUniqueId());
+        if (ar != null) {
+            ar.stats.of(p.getUniqueId()).taken += amount;
+        }
+    }
+
+    /** A player's dungeon totals on their current character, as chat lines. */
+    public List<String> totals(Player p) {
+        String character = characters.activeCharacterId(p);
+        if (records == null || character == null) {
+            return List.of("§cNo dungeon totals to show.");
+        }
+        Records.Lifetime t = records.lifetime(character);
+        return List.of("§6Your dungeon totals §7(this character)",
+                "§7Runs §f" + t.runs() + " §7· cleared §f" + t.wins(),
+                "§7Kills §f" + t.kills() + " §7· damage dealt §f" + t.dealt() + " §7· taken §f" + t.taken(),
+                "§7Falls §f" + t.downs() + " §7· revives §f" + t.revives());
     }
 
     // ------------------------------------------------------------------ fight hooks
@@ -2153,6 +2496,10 @@ public final class RunManager {
         ActiveRun ar = byMob.get(mob.getUniqueId());
         if (ar == null) {
             return;
+        }
+        if (amount > 0 && amount >= fights.cap(ar, mob) - 1e-6) {
+            // struck down to its next phase: the phase starts once the hit has landed, not at the next step
+            plugin.getServer().getScheduler().runTask(plugin, () -> fights.phaseNow(ar, mob));
         }
         fights.hurt(ar, mob, amount);
         if (by == null) {
@@ -2221,7 +2568,9 @@ public final class RunManager {
         for (Member m : r.members()) {
             b.append(sep).append("{\"player\":\"").append(m.id()).append("\",\"character\":\"")
                     .append(esc(m.characterId())).append("\",\"status\":\"").append(m.status())
-                    .append("\",\"damage\":").append(Math.round(ar.damage.getOrDefault(m.id(), 0.0))).append("}");
+                    .append("\",\"damage\":").append(Math.round(ar.damage.getOrDefault(m.id(), 0.0)))
+                    .append(",\"kills\":").append(ar.stats.get(m.id()).kills)
+                    .append(",\"taken\":").append(Math.round(ar.stats.get(m.id()).taken)).append("}");
             sep = ",";
         }
         return b.append("]}").toString();

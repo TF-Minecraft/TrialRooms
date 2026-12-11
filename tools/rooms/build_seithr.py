@@ -10,7 +10,7 @@ The kit uses 16-block cells, so rooms come in many sizes: a 16x16 guard post, a 
 48x48 throne hall, and L, T, U and cross shapes in between. Every room is generated from a seed:
 
 - 'cave' rooms have ragged walls of packed ice, blue ice, snow and dark stone, ceilings that sag
-  toward the walls, icicles, ice spikes, glowing ice pillars and snow drifts;
+  toward the walls, icicles, ice shards (lone, in clusters, fallen), frozen rubble, glowing ice pillars and snow drifts;
 - 'hall' rooms are the fortress: deepslate brick walls with spruce ribs and ice veins, tile floors
   half buried in snow, pillars, beams and hanging soul lanterns.
 
@@ -409,20 +409,80 @@ class Gen:
             for dz in range(-margin, margin + 1):
                 self.taken.add((c[0] + dx, c[1] + dz))
 
-    def spike(self, c, height):
-        """An ice spike: a packed ice column with a blue tip and a wider foot."""
-        r, (x, z) = self.r, c
-        fy = self.fy(c)
-        height = min(height, self.ceil[c] - fy - 2)
-        if height < 2:
-            return
-        for y in range(fy + 1, fy + 1 + height):
-            r.put(x, y, z, BLUE if y == fy + height else ICE)
-        for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-            if (x + dx, z + dz) in self.open and self.fy((x + dx, z + dz)) == fy:
-                for y in range(fy + 1, fy + 1 + max(1, height // 3)):
-                    r.put(x + dx, y, z + dz, ICE)
+    def column_ok(self, x, z, fy, y):
+        """Whether ice may stand at (x, y, z) on a floor at fy: open, level, clear of doors and markers."""
+        n = (x, z)
+        return n in self.open and n not in self.keep and n not in self.stair and self.fy(n) == fy \
+            and y < self.ceil[n] - 1 and self.r.get(x, y, z) == AIR
+
+    def shard(self, x, z, fy, height, lean):
+        """A jagged shard of ice: thin, uneven, leaning a step now and then, a clear tip."""
+        r, rng = self.r, self.rng
+        for k in range(height):
+            y = fy + 1 + k
+            if k and lean and rng.random() < 0.45 and self.column_ok(x + lean[0], z + lean[1], fy, y - 1):
+                x, z = x + lean[0], z + lean[1]
+                r.put(x, y - 1, z, ICE)  # the step joins the shard below
+            if not self.column_ok(x, z, fy, y):
+                return
+            r.put(x, y, z, CLEAR_ICE if k == height - 1 else BLUE if rng.random() < 0.3 else ICE)
+
+    def spire(self, c, height):
+        """One leaning shard."""
+        lean = self.rng.choice(((1, 0), (-1, 0), (0, 1), (0, -1), None))
+        self.shard(c[0], c[1], self.fy(c), height, lean)
         self.claim(c)
+
+    def cluster(self, c, height):
+        """A tall shard with two or three shorter ones round its foot, leaning away from it."""
+        rng, (x, z) = self.rng, c
+        fy = self.fy(c)
+        self.shard(x, z, fy, height, rng.choice(((1, 0), (-1, 0), (0, 1), (0, -1), None)))
+        around = [(dx, dz) for dx in (-1, 0, 1) for dz in (-1, 0, 1) if dx or dz]
+        rng.shuffle(around)
+        for dx, dz in around[: 2 + int(rng.random() * 2)]:
+            lean = (dx, 0) if dx and (not dz or rng.random() < 0.5) else (0, dz)
+            self.shard(x + dx, z + dz, fy, 1 + int(rng.random() * max(1, height - 2)), lean)
+        self.claim(c, 2)
+
+    def fallen(self, c):
+        """A broken shard lying on the floor, its snapped end propped up."""
+        rng, r, (x, z) = self.rng, self.r, c
+        fy = self.fy(c)
+        dx, dz = rng.choice(((1, 0), (-1, 0), (0, 1), (0, -1)))
+        length = 3 + int(rng.random() * 3)
+        cells = [(x + dx * k, z + dz * k) for k in range(length)]
+        if not all(self.column_ok(cx, cz, fy, fy + 2) for cx, cz in cells):
+            return
+        for k, (cx, cz) in enumerate(cells):
+            r.put(cx, fy + 1, cz, BLUE if rng.random() < 0.3 else ICE)
+        end = cells[-1]
+        r.put(end[0], fy + 2, end[1], CLEAR_ICE)
+        for cell in cells:
+            self.claim(cell, 1)
+
+    def rubble(self, c):
+        """Frozen rubble: a few low lumps of ice and stone."""
+        rng, r, (x, z) = self.rng, self.r, c
+        fy = self.fy(c)
+        for dx, dz in [(0, 0)] + [(dx, dz) for dx in (-1, 0, 1) for dz in (-1, 0, 1) if rng.random() < 0.35]:
+            if self.column_ok(x + dx, z + dz, fy, fy + 1):
+                r.put(x + dx, fy + 1, z + dz, rng.choice((ICE, ICE, BLUE, COBBLED, CLEAR_ICE)))
+                if (dx, dz) == (0, 0) and rng.random() < 0.5 and self.column_ok(x, z, fy, fy + 2):
+                    r.put(x, fy + 2, z, ICE)
+        self.claim(c)
+
+    def ice(self, c, height, fortress=False):
+        """One of the ice shapes, picked at random (the fortress has more broken ones)."""
+        pick = self.rng.random()
+        if pick < (0.3 if fortress else 0.45):
+            self.cluster(c, height)
+        elif pick < (0.5 if fortress else 0.7):
+            self.spire(c, height)
+        elif pick < (0.75 if fortress else 0.85):
+            self.fallen(c)
+        else:
+            self.rubble(c)
 
     def glow_pillar(self, c):
         """A pillar of clear ice from floor to ceiling round a core of blue ice and sea lanterns."""
@@ -514,8 +574,8 @@ class Gen:
                     pillars += 1
             spikes = 0
             for c in mids:
-                if spikes < max(2, area // 60) and self.free(c, 1):
-                    self.spike(c, 2 + int(rng.random() * 5))
+                if spikes < max(2, area // 60) and self.free(c, 2):
+                    self.ice(c, 3 + int(rng.random() * 5))
                     spikes += 1
         else:
             for c in by_wall[: max(2, area // 40)]:
@@ -530,8 +590,8 @@ class Gen:
             mids = self.flat_spots(1)
             rng.shuffle(mids)
             for c in mids[: max(1, area // 110)]:
-                if self.free(c, 1):
-                    self.spike(c, 2 + int(rng.random() * 3))
+                if self.free(c, 2):
+                    self.ice(c, 2 + int(rng.random() * 4), fortress=True)
             for c in sorted(self.open):     # beams across the ceiling
                 x, z = c
                 if self.ceil[c] - self.fy(c) >= 8 and r.get(x, self.ceil[c] - 1, z) == AIR:
@@ -618,7 +678,7 @@ def hearth(g):
 
 
 def cache(g):
-    """The chest at the far end from the doorway, in a ring of ice spikes."""
+    """The chest at the far end from the doorway, in a ring of ice shards."""
     cx, cz, side = g.s.doors[0]
     first = g.door_strip(cx, cz, side)[0]
     spots = g.flat_spots(2)
@@ -629,7 +689,9 @@ def cache(g):
     for dx, dz in ((-2, -2), (2, -2), (-2, 2), (2, 2)):
         n = (c[0] + dx, c[1] + dz)
         if n in g.open and n not in g.keep and n not in g.stair:
-            g.spike(n, 3)
+            lean = (dx // 2, 0) if g.rng.random() < 0.5 else (0, dz // 2)  # (away from the chest)
+            g.shard(n[0], n[1], g.fy(n), 2 + int(g.rng.random() * 3), lean)
+            g.claim(n)
 
 
 def vault(g):

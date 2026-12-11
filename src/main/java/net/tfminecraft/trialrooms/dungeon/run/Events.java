@@ -143,8 +143,8 @@ final class Events {
                 ev.showStep = 0;
                 ev.pause = 4; // two seconds to look round before the first stone lights
                 ev.lastTouchMs = now;
-                runs.tellRoom(ar, room, "§bRune stones wake as the doors close. §7Watch the order they light in,"
-                        + " then right-click them in that order. A mistake wakes the ice.");
+                runs.tellRoom(ar, room, "§bRune stones: §7watch the order they light up, then"
+                        + " right-click them in that order. A wrong stone brings enemies.");
             }
         }
         enc.hold = () -> !ev.done;
@@ -261,7 +261,7 @@ final class Events {
                         + ev.lit.length + ")");
             } else {
                 ev.done = true;
-                runs.tellRoom(ar, ev.room, "§bThe last brazier blazes and the cold breaks: no more enemies come.");
+                runs.tellRoom(ar, ev.room, "§bThe last brazier is lit: no more enemies will come.");
                 runs.event(ar, "room " + ev.room + " braziers all lit");
             }
         }
@@ -276,7 +276,7 @@ final class Events {
             for (Player p : runs.online(ar)) {
                 p.playSound(p.getLocation(), "minecraft:block.glass.break", 1f, 0.6f);
             }
-            runs.tellRoom(ar, ev.room, "§bThe cold takes the last of them. §7You held the room.");
+            runs.tellRoom(ar, ev.room, "§bRoom held: §7no more enemies will come.");
             runs.event(ar, "room " + ev.room + " held out");
             return;
         }
@@ -390,7 +390,7 @@ final class Events {
                     p.playSound(p.getLocation(), "minecraft:block.note_block.didgeridoo", 1f, 0.5f);
                 }
                 group(ar, ev, ar.encounters.get(ev.room), ar.kit.events().budget());
-                show(ar, ev, "§cThe stones go dark, and the ice stirs. §7Watch the order again.");
+                show(ar, ev, "§cWrong stone: enemies come. §7Watch the order again.");
                 ev.pause = 4; // two seconds before it starts
             }
             default -> {
@@ -401,7 +401,7 @@ final class Events {
                 for (Player p : runs.online(ar)) {
                     p.playSound(p.getLocation(), "minecraft:block.amethyst_block.resonate", 1f, 1.2f);
                 }
-                runs.tellRoom(ar, ev.room, "§bThe stones answer together. §7The way is open.");
+                runs.tellRoom(ar, ev.room, "§bStones solved. §7The way is open.");
                 runs.event(ar, "room " + ev.room + " runes solved");
             }
         }

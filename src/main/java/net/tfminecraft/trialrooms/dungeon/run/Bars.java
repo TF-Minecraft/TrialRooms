@@ -44,6 +44,14 @@ final class Bars {
         s.seenMs = now;
     }
 
+    /** Takes down a player's bar at once. */
+    void hide(Player p) {
+        Shown s = shown.remove(p.getUniqueId());
+        if (s != null) {
+            p.hideBossBar(s.bar);
+        }
+    }
+
     /** Takes down every bar not shown since {@code since}. */
     void hideOlder(long since) {
         Iterator<Map.Entry<UUID, Shown>> it = shown.entrySet().iterator();

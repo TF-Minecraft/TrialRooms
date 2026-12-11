@@ -244,6 +244,9 @@ class FightsTest {
     while ((m = p.nextMessage()) != null) {
       out.add(m);
     }
+    for (var c = p.nextActionBar(); c != null; c = p.nextActionBar()) { // (fight news goes on the action bar)
+      out.add(net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(c));
+    }
     return out;
   }
 
@@ -258,6 +261,19 @@ class FightsTest {
     a.teleport(at(middle(room)));
     ticks(1);
     return ar;
+  }
+
+  @Test
+  void theRunKnowsItsBossForTrophies() {
+    useKit(fightKit(tuning(12, 0), warden()));
+    PlayerMock a = player("Ann");
+    runs.startRun(a, "delve", 1);
+    RunManager.ActiveRun ar = only();
+    assertEquals("warden", RunManager.bossId(ar), "the boss room's own pick");
+    useKit(fightKit(tuning(12, 0)));
+    runs.startRun(player("Bo"), "delve", 1);
+    RunManager.ActiveRun bare = runs.runs().stream().filter(r -> r != ar).findFirst().orElseThrow();
+    assertEquals("", RunManager.bossId(bare), "a kit without bosses");
   }
 
   @Test
@@ -584,6 +600,67 @@ class FightsTest {
   }
 
   @Test
+  void enemiesNoticeTheWholeRoomMoveFasterHigherUpAndHuntTheNearestPlayer() {
+    AttributeInstance range = mock(AttributeInstance.class);
+    when(range.getBaseValue()).thenReturn(28.0);
+    AttributeInstance far = mock(AttributeInstance.class);
+    when(far.getBaseValue()).thenReturn(64.0);
+    AttributeInstance speed = mock(AttributeInstance.class);
+    List<org.bukkit.entity.Mob> made = new ArrayList<>();
+    doAnswer(i -> {
+      org.bukkit.entity.Mob m = living(org.bukkit.entity.Mob.class, i.getArgument(1), "Hound");
+      int k = made.size() % 3; // its own range, a longer one, or no such attributes
+      when(m.getAttribute(Attribute.FOLLOW_RANGE)).thenReturn(k == 0 ? range : k == 1 ? far : null);
+      when(m.getAttribute(Attribute.MOVEMENT_SPEED)).thenReturn(k == 2 ? null : speed);
+      made.add(m);
+      return m;
+    }).when(mobs).spawn(anyString(), any(), anyInt());
+    rules = new RunRules(1, 3, "", 1, 1, 0.5, 2, "warden");
+    PlayerMock a = player("Ann");
+    enter(a, room(RoomType.COMBAT));
+    assertTrue(made.size() >= 3, "enough enemies to see each kind: " + made.size());
+    verify(range, atLeastOnce()).setBaseValue(Fights.FOLLOW);
+    verify(far, never()).setBaseValue(anyDouble());
+    verify(speed, atLeastOnce()).addTransientModifier(any());
+    verify(made.getFirst()).setTarget(a);
+    // spots near a player are passed over; with none free, the point itself
+    assertFalse(Fights.clearOf(List.of(a), a.getLocation().getX() + 1, a.getLocation().getZ()));
+    assertTrue(Fights.clearOf(List.of(a), a.getLocation().getX() + 10, a.getLocation().getZ()));
+    RunManager.ActiveRun ar = only();
+    int combat = room(RoomType.COMBAT);
+    double[] mid = middle(combat);
+    var close = new java.util.Random() {
+      @Override
+      public double nextDouble() {
+        return 0.0; // r = 1.5, guaranteed < 4 blocks from player at mid
+      }
+    };
+    // standable = true (feet passable, head passable, floor solid), player at mid -> clearOf() rejects
+    a.teleport(new Location(runs.world(), mid[0], mid[1], mid[2]));
+    when(block.isPassable()).thenReturn(true, true, false, false);
+    assertEquals(mid[0], runs.fights().near(ar, combat, mid, close).getX(), 1e-9, "clearOf false then standable false");
+    // standable = true, player away -> offset spot accepted
+    a.teleport(new Location(runs.world(), mid[0] + 10, mid[1], mid[2]));
+    when(block.isPassable()).thenReturn(true, true, false);
+    assertEquals(mid[0] + 1.5, runs.fights().near(ar, combat, mid, close).getX(), 1e-9, "all true");
+    // wrong room id -> roomAt() rejects
+    assertEquals(mid[0], runs.fights().near(ar, -999, mid, close).getX(), 1e-9, "roomAt false");
+  }
+
+  @Test
+  void onTheFirstTierEnemiesKeepTheirPace() {
+    AttributeInstance speed = mock(AttributeInstance.class);
+    doAnswer(i -> {
+      org.bukkit.entity.Mob m = living(org.bukkit.entity.Mob.class, i.getArgument(1), "Hound");
+      when(m.getAttribute(Attribute.MOVEMENT_SPEED)).thenReturn(speed);
+      return m;
+    }).when(mobs).spawn(anyString(), any(), anyInt());
+    PlayerMock a = player("Ann");
+    enter(a, room(RoomType.COMBAT));
+    verify(speed, never()).addTransientModifier(any());
+  }
+
+  @Test
   void aBossFightsInPhasesWithTelegraphs() {
     PlayerMock a = player("Ann");
     int boss = room(RoomType.BOSS);
@@ -637,9 +714,15 @@ class FightsTest {
     server.getScheduler().performTicks(2);
     verify(fx).hurt(eq(a), anyDouble(), eq(mob));
     assertEquals(1, enc.boss.mechanicHits());
-    // the next phase: held at its start and briefly immune; a hit can't take it past the phase after
-    mob.setHealth(10);
-    ticks(1);
+    // the next phase: a hit down to it starts it at once (not at the next step), held at its start and
+    // briefly immune; a hit can't take it past the phase after
+    runs.mobHurt(mob, a, 1);
+    server.getScheduler().performOneTick();
+    assertEquals(0, enc.boss.phase(), "a small hit is just a hit");
+    double toPhase = runs.damageCap(mob);
+    runs.mobHurt(mob, a, toPhase);
+    mob.setHealth(mob.getHealth() - toPhase);
+    server.getScheduler().performOneTick();
     assertEquals(1, enc.boss.phase());
     assertEquals(18, mob.getHealth(), 1e-9);
     assertEquals(0, runs.incomingFactor(mob));
@@ -688,12 +771,17 @@ class FightsTest {
     enc.telegraphs.add(new Fights.Active(new Telegraph(Telegraph.Kind.SLAM, a.getLocation().getX(), 65,
         a.getLocation().getZ(), 4, now.get(), now.get())));
     when(mob.isDead()).thenReturn(true);
+    int phaseThen = enc.boss.phase();
+    runs.fights().phaseNow(ar, mob); // (fallen before its phase could start: nothing to start)
     clearInvocations(fx);
     runs.fights().telegraphTick();
     assertTrue(enc.telegraphs.isEmpty());
     verify(fx, never()).hurt(any(), anyDouble(), any());
     when(mob.isDead()).thenReturn(false);
     when(mob.isValid()).thenReturn(false);
+    runs.fights().phaseNow(ar, mob);
+    runs.fights().phaseNow(ar, living(org.bukkit.entity.Mob.class, mob.getLocation(), "Other"));
+    assertEquals(phaseThen, enc.boss.phase());
     enc.telegraphs.add(new Fights.Active(new Telegraph(Telegraph.Kind.SLAM, a.getLocation().getX(), 65,
         a.getLocation().getZ(), 4, now.get(), now.get())));
     runs.fights().telegraphTick();

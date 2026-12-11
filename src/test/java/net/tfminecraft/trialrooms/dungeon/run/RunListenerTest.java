@@ -84,6 +84,38 @@ class RunListenerTest {
   }
 
   @Test
+  @SuppressWarnings("deprecation")
+  void aLeaderAskedForAPartyNameTypesItInChat() {
+    var p = server.addPlayer("Ann");
+    var chat = mock(org.bukkit.event.player.AsyncPlayerChatEvent.class);
+    when(chat.getPlayer()).thenReturn(p);
+    when(chat.getMessage()).thenReturn("Frost Wolves");
+    l.onChat(chat);
+    verify(chat, never()).setCancelled(true);
+    when(runs.awaitingName(p)).thenReturn(true);
+    l.onChat(chat);
+    verify(chat).setCancelled(true);
+    server.getScheduler().performOneTick();
+    verify(runs).nameParty(p, "Frost Wolves");
+  }
+
+  @Test
+  void theDungeonMapCantBeDropped() {
+    var map = new org.bukkit.inventory.ItemStack(org.bukkit.Material.FILLED_MAP);
+    map.editMeta(m -> m.getPersistentDataContainer().set(DungeonMap.KEY,
+        org.bukkit.persistence.PersistentDataType.BYTE, (byte) 1));
+    var item = mock(org.bukkit.entity.Item.class);
+    when(item.getItemStack()).thenReturn(map);
+    var drop = new org.bukkit.event.player.PlayerDropItemEvent(server.addPlayer("Ann"), item);
+    l.onDrop(drop);
+    assertTrue(drop.isCancelled());
+    when(item.getItemStack()).thenReturn(new org.bukkit.inventory.ItemStack(org.bukkit.Material.STONE));
+    var other = new org.bukkit.event.player.PlayerDropItemEvent(server.addPlayer("Bo"), item);
+    l.onDrop(other);
+    assertFalse(other.isCancelled());
+  }
+
+  @Test
   void findsTheAttackingPlayer() {
     Player p = player();
     LivingEntity victim = mock(LivingEntity.class);
@@ -190,6 +222,10 @@ class RunListenerTest {
     EntityDamageEvent immune = damage(mob, p, DamageCause.ENTITY_ATTACK, 10);
     l.onEnemyStruck(immune);
     assertTrue(immune.isCancelled());
+    verify(p).sendActionBar(any(net.kyori.adventure.text.Component.class)); // (the guard is up, and it says so)
+    EntityDamageEvent unseen = damage(mob, null, DamageCause.FIRE, 10);
+    l.onEnemyStruck(unseen);
+    assertTrue(unseen.isCancelled(), "no one to tell");
     when(runs.incomingFactor(mob)).thenReturn(0.4);
     when(runs.damageCap(mob)).thenReturn(Double.POSITIVE_INFINITY);
     EntityDamageEvent shielded = damage(mob, p, DamageCause.ENTITY_ATTACK, 10);
@@ -386,7 +422,19 @@ class RunListenerTest {
     l.onMobDeath(run);
     assertTrue(drops.isEmpty());
     assertEquals(0, run.getDroppedExp());
-    verify(runs).mobDied(mob);
+    verify(runs).mobDied(mob, null);
+  }
+
+  @Test
+  void whatRunMembersTakeIsCounted() {
+    Player p = player();
+    l.onPlayerHurtDone(damage(p, null, DamageCause.FALL, 4));
+    verify(runs, never()).playerHurt(any(), anyDouble());
+    when(runs.inDungeonWorld(p)).thenReturn(true);
+    l.onPlayerHurtDone(damage(p, null, DamageCause.FALL, 4));
+    verify(runs).playerHurt(p, 4);
+    l.onPlayerHurtDone(damage(mock(LivingEntity.class), null, DamageCause.FALL, 4));
+    verify(runs, times(1)).playerHurt(any(), anyDouble());
   }
 
   @Test

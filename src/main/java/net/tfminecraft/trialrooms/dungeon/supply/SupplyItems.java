@@ -41,7 +41,7 @@ public final class SupplyItems {
                 Math.max(1, Math.min(amount, s.stack())));
         ItemMeta meta = it.getItemMeta();
         meta.displayName(Component.text(s.name(), NamedTextColor.GOLD).decoration(TextDecoration.ITALIC, false));
-        meta.lore(lore(s).stream().map(l -> (Component) Component.text(l, NamedTextColor.GRAY)
+        meta.lore(lore(s).stream().map(l -> (Component) net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection().deserialize(l).colorIfAbsent(NamedTextColor.GRAY)
                 .decoration(TextDecoration.ITALIC, false)).toList());
         if (s.look().modelData() > 0) {
             meta.setCustomModelData(s.look().modelData());
@@ -61,20 +61,22 @@ public final class SupplyItems {
         List<String> out = new ArrayList<>();
         int pct = (int) Math.round(s.amount() * 100);
         switch (s.use()) {
-            case HEALTH -> out.add("Heals " + pct + "% of your health at once.");
-            case MANA -> out.add("Restores " + pct + "% of your mana at once.");
+            case HEALTH -> out.add("§7Heals §f" + pct + "%§7 of your health.");
+            case MANA -> out.add("§7Restores §f" + pct + "%§7 of your mana.");
             case BANDAGE -> {
-                out.add("Heals " + pct + "% of your health over " + s.seconds() + " seconds.");
-                out.add("Only out of a fight; taking damage stops it.");
+                out.add("§7Heals §f" + pct + "%§7 of your health over §f" + s.seconds() + " seconds§7.");
+                out.add("§7Out of fights only; a hit stops it.");
             }
-            case REVIVE -> out.add("Brings a downed ally within " + fmt(s.radius()) + " blocks back up at once.");
-            default -> out.add( // WARD
-                    "Stops the next slowing or freezing effect, until your next fight is over.");
+            case REVIVE -> out.add("§7Revives a downed ally within §f" + fmt(s.radius()) + " blocks§7.");
+            default -> { // WARD
+                out.add("§7Blocks the next slow or freeze,");
+                out.add("§7until your next fight ends.");
+            }
         }
         if (s.cooldown() > 0) {
-            out.add("Another like it waits " + s.cooldown() + " seconds.");
+            out.add("§7Cooldown: §f" + s.cooldown() + " seconds");
         }
-        out.add("Dungeon supply: works only in dungeon runs.");
+        out.add("§8Works only in dungeon runs.");
         return out;
     }
 

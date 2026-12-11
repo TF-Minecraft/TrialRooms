@@ -69,6 +69,21 @@ public final class RunGeometry {
         return true;
     }
 
+    /** The grid's cell size in blocks. */
+    public int cellSize() {
+        return cell;
+    }
+
+    /** A block X position in grid cells (fractional). */
+    public double cellX(double x) {
+        return (x - originX) / cell;
+    }
+
+    /** A block Z position in grid cells (fractional). */
+    public double cellZ(double z) {
+        return (z - originZ) / cell;
+    }
+
     /** The block height of a room's base: the kit's floor plus the room's elevation. */
     public int baseY(int room) {
         return originY + layout.rooms().get(room).elevation();

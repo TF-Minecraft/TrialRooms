@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.function.ToIntFunction;
 
 import org.bukkit.Location;
 import org.bukkit.entity.Entity;
@@ -60,15 +61,43 @@ public final class Attacks implements Listener {
     private final MobControl control;
     private final Supplier<CombatSettings> settings;
     private final Predicate<Entity> marked;
+    private final ToIntFunction<Entity> tier;
     private final Map<UUID, Active> active = new HashMap<>();
     /** Enemies whose latest attack was broken off, until their next one starts. */
     private final Map<UUID, LivingEntity> brokenOff = new HashMap<>();
 
     /** @param marked enemies whose attack areas are marked on the ground (bosses and leaders) */
     public Attacks(MobControl control, Supplier<CombatSettings> settings, Predicate<Entity> marked) {
+        this(control, settings, marked, e -> 1);
+    }
+
+    /**
+     * @param marked enemies whose attack areas are marked on the ground (bosses and leaders)
+     * @param tier   difficulty tier of an enemy's run (1 = Normal; higher tiers shorten recovery and stagger openings)
+     */
+    public Attacks(MobControl control, Supplier<CombatSettings> settings, Predicate<Entity> marked,
+            ToIntFunction<Entity> tier) {
         this.control = control;
         this.settings = settings;
         this.marked = marked;
+        this.tier = tier;
+    }
+
+    /** Recovery ticks scaled by difficulty tier (-10% per tier above 1, floored at 6 when > 0). */
+    static int scaledRecover(int recover, int tier) {
+        if (recover <= 0 || tier <= 1) {
+            return recover;
+        }
+        double factor = Math.max(0.5, 1.0 - (tier - 1) * 0.10);
+        return Math.max(6, (int) Math.round(recover * factor));
+    }
+
+    /** Stagger opening ticks scaled by difficulty tier (-2 ticks per tier above 1, floored at 10). */
+    static int scaledStagger(int base, int tier) {
+        if (tier <= 1) {
+            return base;
+        }
+        return Math.max(10, base - (tier - 1) * 2);
     }
 
     /** Whether an enemy is in the middle of an attack. */
@@ -97,7 +126,10 @@ public final class Attacks implements Listener {
         }
         MobControl.Area area = spec.ground() == AttackSpec.Shape.NONE || !(spec.forceGround() || marked.test(mob)) ? null
                 : area(mob, target, spec);
-        Active a = new Active(mob, target, new AttackState(spec, settings.get().staggerTicks()), area);
+        int t = tier.applyAsInt(mob);
+        Active a = new Active(mob, target,
+                new AttackState(spec, scaledRecover(spec.recover(), t), scaledStagger(settings.get().staggerTicks(), t)),
+                area);
         active.put(mob.getUniqueId(), a);
         brokenOff.remove(mob.getUniqueId());
         if (spec.root() && mob instanceof Mob m && m.isAware()) {

@@ -27,15 +27,15 @@ import net.tfminecraft.trialrooms.dungeon.run.RunManager;
 public final class DungeonCommand {
 
     static final String USAGE = "§eUsage: /tr dungeon <map|preview|start> <recipe> [seed] | clear | reload | runs"
-            + " | end <run> | rooms <run> | allies | gate <add <recipe>|remove|list> | leave | ready"
+            + " | end <run> | rooms <run> | allies | gate <add <recipe>|remove|list> | leave | ready | top <dungeon> | stats"
             + " | locker [give <player>] | supplies [give <player> <supply> [amount]] | loot <player> [tier] [rarity|any] [item|gem] | marks <player> <amount>"
             + " | finds | insure | losses <player> | restore <player> <id> | mobtest <mob> [tier] [leader] | attacks";
     static final List<String> SUBCOMMANDS = List.of("map", "preview", "start", "clear", "reload", "runs", "end",
-            "rooms", "allies", "gate", "leave", "ready", "locker", "supplies", "loot", "marks", "claim", "top", "finds", "insure", "sets",
+            "rooms", "allies", "gate", "leave", "ready", "name", "locker", "supplies", "loot", "marks", "claim", "top", "stats", "finds", "insure", "sets",
             "mobtest", "attacks",
             "losses", "restore");
     /** What players without the staff permission may use. */
-    public static final List<String> PLAYER_SUBCOMMANDS = List.of("leave", "ready", "locker", "supplies", "claim", "top",
+    public static final List<String> PLAYER_SUBCOMMANDS = List.of("leave", "ready", "name", "locker", "supplies", "claim", "top", "stats",
             "sets", "finds", "insure");
 
     private final DungeonModule module;
@@ -58,8 +58,21 @@ public final class DungeonCommand {
             case "gate" -> gate(sender, args);
             case "leave" -> leave(sender);
             case "ready" -> ready(sender);
+            case "name" -> {
+                if (!(sender instanceof Player p) || args.length < 2
+                        || !module.runs().nameParty(p, String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length)))) {
+                    sender.sendMessage("§cNo gate is waiting for your party's name.");
+                }
+            }
             case "claim" -> claim(sender);
             case "top" -> top(sender, args);
+            case "stats" -> {
+                if (sender instanceof Player p) {
+                    module.runs().totals(p).forEach(p::sendMessage);
+                } else {
+                    sender.sendMessage("§cOnly players have dungeon totals.");
+                }
+            }
             case "locker" -> locker(sender, args);
             case "supplies" -> supplies(sender, args);
             case "loot" -> loot(sender, args);
@@ -169,7 +182,7 @@ public final class DungeonCommand {
         }
         for (RunManager.ActiveRun ar : module.runs().runs()) {
             if (ar.run().id().toString().startsWith(args[1])) {
-                module.runs().end(ar, true, "§cA keeper of the dungeons has closed this run. Your key is returned.");
+                module.runs().end(ar, true, "§cStaff ended this run. Your key is returned.");
                 sender.sendMessage("§aEnded run " + args[1] + ".");
                 return;
             }
@@ -240,8 +253,8 @@ public final class DungeonCommand {
     }
 
     /**
-     * The leaderboards: /tr dungeon top lists the dungeons; with a dungeon, each difficulty's best
-     * time for each party size; with a difficulty (and a party size, solo by default), its board.
+     * The leaderboards: /tr dungeon top lists the dungeons; with a dungeon, each difficulty's record;
+     * with a difficulty, its top ten (add "week" for this week's), each with its party on hover.
      */
     private void top(CommandSender sender, String[] args) {
         var records = module.runs().records();
@@ -250,7 +263,7 @@ public final class DungeonCommand {
             return;
         }
         if (args.length < 2) {
-            sender.sendMessage("§eUsage: /tr dungeon top <dungeon> [difficulty] [party size]. §7Dungeons: "
+            sender.sendMessage("§eUsage: /tr dungeon top <dungeon> [difficulty] [week]. §7Dungeons: "
                     + String.join(", ", module.recipes().keySet()));
             return;
         }
@@ -266,10 +279,8 @@ public final class DungeonCommand {
             for (String d : difficulties) {
                 var best = records.best(args[1], d);
                 String label = d == null ? "Best" : entry.difficulty(d).name();
-                sender.sendMessage("§f" + label + ": §7" + (best.isEmpty() ? "no clears yet" : best.entrySet().stream()
-                        .map(e -> net.tfminecraft.trialrooms.dungeon.run.Records.time(e.getValue().millis()) + " "
-                                + RunManager.size(e.getKey()))
-                        .collect(java.util.stream.Collectors.joining(" · "))));
+                sender.sendMessage("§f" + label + ": §7" + (best == null ? "no clears yet"
+                        : net.tfminecraft.trialrooms.dungeon.run.Records.time(best.millis()) + " " + who(best)));
             }
             return;
         }
@@ -278,23 +289,27 @@ public final class DungeonCommand {
             sender.sendMessage("§c" + args[1] + " has no difficulty " + args[2] + ".");
             return;
         }
-        int size;
-        try {
-            size = args.length > 3 ? Integer.parseInt(args[3]) : 1;
-        } catch (NumberFormatException e) {
-            sender.sendMessage("§cA party size is a number.");
-            return;
-        }
-        var board = records.top(args[1], difficulty == null ? null : difficulty.id(), size);
-        sender.sendMessage("§6" + args[1] + (difficulty == null ? "" : ", " + difficulty.name()) + ", "
-                + RunManager.size(size) + (board.isEmpty() ? ": §7no clears yet" : ""));
+        String d = difficulty == null ? null : difficulty.id();
+        boolean week = args.length > 3 && args[3].equalsIgnoreCase("week");
+        var board = week ? records.week(args[1], d, module.runs().week()) : records.top(args[1], d);
+        sender.sendMessage("§6" + args[1] + (difficulty == null ? "" : ", " + difficulty.name())
+                + (week ? ", this week" : "") + (board.isEmpty() ? ": §7no clears yet" : ""));
         java.time.format.DateTimeFormatter day = java.time.format.DateTimeFormatter.ofPattern("d MMM")
                 .withZone(java.time.ZoneId.systemDefault());
         for (int i = 0; i < board.size(); i++) {
             var c = board.get(i);
-            sender.sendMessage("§f" + (i + 1) + ". " + net.tfminecraft.trialrooms.dungeon.run.Records.time(c.millis())
-                    + " §7" + String.join(", ", c.names()) + " (" + day.format(java.time.Instant.ofEpochMilli(c.at())) + ")");
+            sender.sendMessage(net.kyori.adventure.text.Component.text((i + 1) + ". "
+                    + net.tfminecraft.trialrooms.dungeon.run.Records.time(c.millis()) + " ", net.kyori.adventure.text.format.NamedTextColor.WHITE)
+                    .append(net.kyori.adventure.text.Component.text(who(c) + " (" + day.format(java.time.Instant.ofEpochMilli(c.at())) + ")",
+                            net.kyori.adventure.text.format.NamedTextColor.GRAY))
+                    .hoverEvent(net.kyori.adventure.text.event.HoverEvent.showText(net.kyori.adventure.text.Component.text(
+                            "Party: " + String.join(", ", c.names())))));
         }
+    }
+
+    /** A clear's party: its name, or who played it. */
+    private static String who(net.tfminecraft.trialrooms.dungeon.run.Records.Clear c) {
+        return c.party().isBlank() ? String.join(", ", c.names()) : c.party();
     }
 
     private void claim(CommandSender sender) {
@@ -394,7 +409,7 @@ public final class DungeonCommand {
         }
         Player target = args.length >= 2 ? Bukkit.getPlayerExact(args[1]) : null;
         if (target == null) {
-            sender.sendMessage("§cUsage: /tr dungeon loot <player> [tier] [rarity|any] [item]");
+            sender.sendMessage("§cUsage: /tr dungeon loot <player> [tier] [rarity|any] [item|gem|any] [set]");
             return;
         }
         int tier;
@@ -406,9 +421,16 @@ public final class DungeonCommand {
         }
         String rarity = args.length >= 4 && !args[3].equalsIgnoreCase("any") ? args[3] : null;
         boolean gem = args.length >= 5 && args[4].equalsIgnoreCase("gem");
+        String base = args.length >= 5 && !args[4].equalsIgnoreCase("any") ? args[4] : null;
+        String set = args.length >= 6 ? args[5] : null;
+        if (gem && set != null) {
+            sender.sendMessage("§cGems belong to no gear set: leave the set out.");
+            return;
+        }
         var rules = module.rewardRules();
         DungeonLoot.Rolled r = gem && rules != null ? loot.gem(tier, rarity, rules.gemPool(), rules.gemTemplate())
-                : loot.roll(target, tier, rarity, args.length >= 5 ? args[4] : null);
+                : set != null ? loot.rollSet(target, tier, rarity, base, set)
+                : loot.roll(target, tier, rarity, base);
         if (r.item() == null) {
             sender.sendMessage("§c" + r.problem());
             return;

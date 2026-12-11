@@ -120,6 +120,11 @@ final class Fights {
     private final LongSupplier clock;
     private final NamespacedKey scaleKey;
     private final NamespacedKey rootKey;
+    private final NamespacedKey paceKey;
+    /** How far a dungeon enemy notices players: the largest rooms, no further (pathfinding costs grow with it). */
+    static final double FOLLOW = 48;
+    /** How much faster enemies move for each tier above the first. */
+    static final double PACE_PER_TIER = 0.07;
     private BukkitTask telegraphTask;
 
     Fights(RunManager runs, JavaPlugin plugin, Ports.Mobs mobs, Ports.Fx fx, LongSupplier clock) {
@@ -130,6 +135,7 @@ final class Fights {
         this.clock = clock;
         this.scaleKey = new NamespacedKey(plugin, "dungeon_scale");
         this.rootKey = new NamespacedKey(plugin, "dungeon_root");
+        this.paceKey = new NamespacedKey(plugin, "dungeon_pace");
     }
 
     // ------------------------------------------------------------------ health
@@ -339,8 +345,7 @@ final class Fights {
         }
         int n = 0;
         for (Director.Spawn s : Director.adds(ar.kit.fights().atTier(ar.rules.tier()), budget * ar.enemyFactor, tags, enc.rng)) {
-            double[] p = points.get(n % points.size());
-            Location at = new Location(runs.world(), p[0], p[1], p[2]);
+            Location at = near(ar, room, points.get(enc.rng.nextInt(points.size())), enc.rng);
             Entity mob = spawn(ar, enc, s.entry().mob(), at);
             if (mob == null) {
                 continue;
@@ -368,7 +373,7 @@ final class Fights {
         List<double[]> points = points(ar, enc.room);
         int n = 0;
         for (Director.Spawn s : enc.plan.waves().get(w)) {
-            Location at = spawnPoint(ar, enc.room, points, s);
+            Location at = near(ar, enc.room, s.marker() >= 0 ? points.get(s.marker()) : ar.geo.centre(enc.room), enc.rng);
             Entity mob = spawn(ar, enc, s.entry().mob(), at);
             if (mob == null) {
                 continue;
@@ -415,27 +420,35 @@ final class Fights {
         ar.extras.remove(mob);
         enc.settling.put(mob, clock.getAsLong());
         runs.register(ar, mob, new double[] { at.getX(), at.getY(), at.getZ() });
+        if (mob instanceof org.bukkit.entity.Mob m) {
+            hunt(ar, enc, m);
+        }
         return mob;
     }
 
     /**
-     * Where an enemy appears: its marker, or for the second and later enemy on a marker a free
-     * spot around it (floor below, room to stand, still inside the room), else the marker itself.
+     * Where an enemy appears: a random free spot around its point (floor below, room to stand, still
+     * inside the room, not on top of a player), so groups don't stand in the same places each time;
+     * else the point itself.
      */
-    private Location spawnPoint(ActiveRun ar, int room, List<double[]> points, Director.Spawn s) {
+    Location near(ActiveRun ar, int room, double[] base, Random rng) {
         World w = runs.world();
-        double[] base = s.marker() >= 0 ? points.get(s.marker()) : ar.geo.centre(room);
-        if (s.reuse() > 0) {
-            for (int k = 0; k < 8; k++) {
-                double angle = (s.reuse() * 3 + k) * Math.PI / 4;
-                double x = base[0] + Math.cos(angle) * 1.5;
-                double z = base[2] + Math.sin(angle) * 1.5;
-                if (standable(w, x, base[1], z)) {
-                    return new Location(w, x, base[1], z);
-                }
+        List<Player> here = inRoom(ar, room);
+        for (int k = 0; k < 8; k++) {
+            double angle = rng.nextDouble() * 2 * Math.PI;
+            double r = 1.5 + rng.nextDouble() * 3;
+            double x = base[0] + Math.cos(angle) * r;
+            double z = base[2] + Math.sin(angle) * r;
+            if (ar.geo.roomAt(x, z) == room && standable(w, x, base[1], z) && clearOf(here, x, z)) {
+                return new Location(w, x, base[1], z);
             }
         }
         return new Location(w, base[0], base[1], base[2]);
+    }
+
+    /** Whether a spot is at least 4 blocks from every player. */
+    static boolean clearOf(List<Player> players, double x, double z) {
+        return players.stream().noneMatch(p -> Math.hypot(p.getLocation().getX() - x, p.getLocation().getZ() - z) < 4);
     }
 
     private static boolean standable(World w, double x, double y, double z) {
@@ -444,6 +457,27 @@ final class Fights {
         int bz = (int) Math.floor(z);
         Block feet = w.getBlockAt(bx, by, bz);
         return feet.isPassable() && w.getBlockAt(bx, by + 1, bz).isPassable() && !w.getBlockAt(bx, by - 1, bz).isPassable();
+    }
+
+    /**
+     * An enemy notices the whole room (big rooms were past its own range), moves faster on harder
+     * tiers, and starts on the nearest player.
+     */
+    private void hunt(ActiveRun ar, Encounter enc, org.bukkit.entity.Mob m) {
+        AttributeInstance range = m.getAttribute(Attribute.FOLLOW_RANGE);
+        if (range != null && range.getBaseValue() < FOLLOW) {
+            range.setBaseValue(FOLLOW);
+        }
+        AttributeInstance speed = m.getAttribute(Attribute.MOVEMENT_SPEED);
+        if (speed != null && ar.rules.tier() > 1) {
+            speed.removeModifier(paceKey);
+            speed.addTransientModifier(new AttributeModifier(paceKey, PACE_PER_TIER * (ar.rules.tier() - 1),
+                    AttributeModifier.Operation.MULTIPLY_SCALAR_1));
+        }
+        Location at = m.getLocation();
+        inRoom(ar, enc.room).stream()
+                .min(java.util.Comparator.comparingDouble(p -> p.getLocation().distanceSquared(at)))
+                .ifPresent(m::setTarget);
     }
 
     /** Spawns a boss at its room's boss marker (or the room's centre); false when its mob can't be had. */
@@ -483,7 +517,8 @@ final class Fights {
         List<double[]> points = ar.geo.markers(enc.room, "spawn");
         List<String> tags = ar.geo.markerTags(enc.room, "spawn");
         for (Director.Spawn s : Director.adds(ar.kit.fights().atTier(ar.rules.tier()), budget * ar.enemyFactor, tags, enc.rng)) {
-            Entity mob = spawn(ar, enc, s.entry().mob(), spawnPoint(ar, enc.room, points, s));
+            Entity mob = spawn(ar, enc, s.entry().mob(),
+                    near(ar, enc.room, s.marker() >= 0 ? points.get(s.marker()) : ar.geo.centre(enc.room), enc.rng));
             if (mob != null) {
                 enc.adds.add(mob);
                 scale(mob, health(ar, ar.healthFactor));
@@ -555,7 +590,7 @@ final class Fights {
         Location at = new Location(runs.world(), from[0], from[1], from[2]);
         for (Player p : inRoom(ar, enc.room)) {
             Location l = p.getLocation();
-            p.sendMessage("§eMore enemies come in " + t.waveWarningSeconds() + " seconds, "
+            RunManager.notice(p, "§eMore enemies come in " + t.waveWarningSeconds() + " seconds, "
                     + RunGeometry.direction(l.getX(), l.getY(), l.getZ(), l.getYaw(), from[0], from[1], from[2])
                     + ".");
             p.playSound(at, "minecraft:item.goat_horn.sound.0", 1f, 1f);
@@ -668,20 +703,10 @@ final class Fights {
             return true;
         }
         double full = maxHealth(mob);
-        BossDef.Phase phase = boss.crossed(mob.getHealth(), full, now);
-        if (phase != null) {
-            mob.setHealth(Math.min(full, Math.max(1, full * phase.at() / 100.0)));
-            int n = boss.phase() + 1;
-            enc.bar.name(Component.text(name + " - phase " + n));
-            runs.event(ar, "boss " + boss.def().id() + " phase " + n + " at " + (now - boss.startMs()) / 1000 + "s");
-            for (Player p : inRoom(ar, enc.room)) {
-                p.sendMessage("§6" + name + " staggers, then fights on harder. §7(phase " + n + " of "
-                        + boss.def().phases().size() + ")");
-                p.playSound(mob.getLocation(), "minecraft:entity.ravager.roar", 1f, 0.8f);
-            }
-            if (phase.adds() > 0) {
-                spawnAdds(ar, enc, phase.adds());
-            }
+        phase(ar, enc, now);
+        if (boss.immune(now)) { // (its guard is up: a shimmer shows hits won't land)
+            runs.world().spawnParticle(org.bukkit.Particle.END_ROD, mob.getLocation().add(0, 1.5, 0), 12, 0.8, 1, 0.8,
+                    0.01);
         }
         enc.bar.progress((float) Math.max(0, Math.min(1, mob.getHealth() / full)));
         for (Player p : runs.online(ar)) {
@@ -933,6 +958,38 @@ final class Fights {
     /** Whether a run enemy's attack areas are marked on the ground: a boss, or a lower boss leading a room. */
     boolean marked(ActiveRun ar, Entity mob) {
         return ar.encounters.values().stream().anyMatch(enc -> mob.equals(enc.bossMob) || enc.leaders.contains(mob));
+    }
+
+    /** Starts a boss's next phase once its health has come down to it. */
+    private void phase(ActiveRun ar, Encounter enc, long now) {
+        BossFight boss = enc.boss;
+        LivingEntity mob = enc.bossMob;
+        String name = boss.def().name();
+        double full = maxHealth(mob);
+        BossDef.Phase phase = boss.crossed(mob.getHealth(), full, now);
+        if (phase != null) {
+            mob.setHealth(Math.min(full, Math.max(1, full * phase.at() / 100.0)));
+            int n = boss.phase() + 1;
+            enc.bar.name(Component.text(name + " - phase " + n));
+            runs.event(ar, "boss " + boss.def().id() + " phase " + n + " at " + (now - boss.startMs()) / 1000 + "s");
+            for (Player p : inRoom(ar, enc.room)) {
+                RunManager.notice(p, "§6" + name + " staggers, then fights on harder. §7(phase " + n + " of "
+                        + boss.def().phases().size() + ")");
+                p.playSound(mob.getLocation(), "minecraft:entity.ravager.roar", 1f, 0.8f);
+            }
+            if (phase.adds() > 0) {
+                spawnAdds(ar, enc, phase.adds());
+            }
+        }
+    }
+
+    /** A boss struck down to its next phase starts it now, not at the next step. */
+    void phaseNow(ActiveRun ar, Entity mob) {
+        for (Encounter enc : ar.encounters.values()) {
+            if (mob.equals(enc.bossMob) && enc.bossMob.isValid() && !enc.bossMob.isDead()) {
+                phase(ar, enc, clock.getAsLong());
+            }
+        }
     }
 
     /** How much of a hit a run mob takes: none from a boss between phases, less from a shielded elite. */

@@ -55,6 +55,7 @@ class LockerMenuTest {
     LockerMenu.itemType = LockerMenu::mmoType;
     LockerMenu.mythicLib = LockerMenu::mythicLibEnabled;
     LockerMenu.isGem = LockerMenu::mmoGem;
+    LockerMenu.later = LockerMenu::afterRebuild;
     MockBukkit.unmock();
   }
 
@@ -176,8 +177,8 @@ class LockerMenuTest {
     ann.setItemOnCursor(null);
     m.click(LockerMenu.WEAR);
     assertTrue(last().contains("You put on loadout 1"));
-    assertTrue(((net.kyori.adventure.text.TextComponent) m.getInventory().getItem(0).getItemMeta().displayName())
-        .content().endsWith("(worn)"));
+    assertTrue(net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+        .serialize(m.getInventory().getItem(0).getItemMeta().lore().get(1)).equals("Worn now"));
     m.click(LockerMenu.WEAR);
     assertTrue(last().contains("already on"));
     m.click(9);
@@ -231,6 +232,13 @@ class LockerMenuTest {
   /** Extras that record what was asked. */
   static final class FakeExtras implements LockerExtras {
     final java.util.List<String> asked = new java.util.ArrayList<>();
+    org.bukkit.inventory.ItemStack mark;
+
+    @Override
+    public org.bukkit.inventory.ItemStack markLook() {
+        return mark != null ? mark : LockerExtras.super.markLook();
+    }
+
     java.util.List<Offer> offers = java.util.List.of(
         new Offer("heavy_helmet", "Heavy Helmet", new java.util.LinkedHashMap<>(java.util.Map.of("rare", 30))),
         new Offer("sword", "Sword", new java.util.LinkedHashMap<>(java.util.Map.of("rare", 30))));
@@ -278,8 +286,10 @@ class LockerMenuTest {
     LockerMenu m = new LockerMenu(lockers, ann, p -> true, extras);
     m.open();
     assertEquals(Material.EMERALD, m.getInventory().getItem(LockerMenu.SHOP).getType());
+    extras.mark = new org.bukkit.inventory.ItemStack(Material.PRISMARINE_CRYSTALS);
     m.click(LockerMenu.SHOP);
     assertTrue(m.shopping());
+    assertEquals(Material.PRISMARINE_CRYSTALS, m.getInventory().getItem(4).getType(), "the mark's art");
     assertEquals(Material.PAPER, m.getInventory().getItem(LockerMenu.OFFERS).getType());
     m.click(LockerMenu.OFFERS);
     m.click(LockerMenu.OFFERS, true);
@@ -300,6 +310,17 @@ class LockerMenuTest {
   }
 
   @Test
+  void theSettleWaitRunsOnTheServer() {
+    MockBukkit.createMockPlugin("TrialRooms");
+    boolean[] ran = {false};
+    LockerMenu.later.accept(() -> ran[0] = true);
+    server.getScheduler().performTicks(LockerMenu.SETTLE_TICKS - 1);
+    assertFalse(ran[0]);
+    server.getScheduler().performTicks(1);
+    assertTrue(ran[0]);
+  }
+
+  @Test
   void gemsAreSocketedFromTheStash() {
     LockerMenu.isGem = it -> it.getType() == Material.AMETHYST_SHARD;
     FakeExtras extras = new FakeExtras();
@@ -314,11 +335,24 @@ class LockerMenuTest {
     m.click(LockerMenu.STASH);
     m.click(LockerMenu.STASH + 2); // another gem: just picks that one
     assertEquals(gem2, m.selected());
+    java.util.List<Runnable> waiting = new java.util.ArrayList<>();
+    LockerMenu.later = waiting::add;
     m.click(LockerMenu.STASH + 1); // the helmet: socket it
     assertEquals(java.util.List.of("socket " + gem2 + " " + helm), extras.asked);
     assertEquals(0, m.page(), "the item's page is shown");
     assertNull(m.selected());
     assertEquals("socketed", last());
+    // the screen holds still until TLibs has put the socketed item's look back on its slot
+    assertEquals(1, waiting.size());
+    assertEquals(Material.AMETHYST_SHARD, m.getInventory().getItem(LockerMenu.STASH + 2).getType(),
+        "not drawn again yet: the clicked slot keeps what it showed");
+    m.getInventory().setItem(LockerMenu.STASH + 1, new ItemStack(Material.DIRT)); // (TLibs' write)
+    m.click(LockerMenu.NEXT);
+    m.click(LockerMenu.STASH);
+    assertEquals(0, m.page(), "no page turn while settling");
+    assertNull(m.selected(), "no pick while settling");
+    waiting.getFirst().run();
+    assertEquals(Material.DIAMOND_HELMET, m.getInventory().getItem(LockerMenu.STASH + 1).getType(), "drawn again");
     m.click(LockerMenu.STASH + 1); // the helmet picked, then a gem: just picks the gem
     m.click(LockerMenu.STASH);
     assertEquals(gem, m.selected());

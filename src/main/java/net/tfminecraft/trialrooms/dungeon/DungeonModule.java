@@ -179,9 +179,11 @@ public final class DungeonModule {
                     System::currentTimeMillis, java.time.ZoneId.systemDefault(), this::spoils, plugin.getLogger())
                     .cosmetics(this::cosmetics, net.tfminecraft.trialrooms.dungeon.loot.Cosmetics::runOnConsole)
                     .accounts(new net.tfminecraft.trialrooms.dungeon.loot.AccountLimits(root.resolve("accounts.yml").toFile(),
-                            plugin.getLogger()));
+                            plugin.getLogger()))
+                    .markLook(this::markLook);
             runs.rewards(rewards);
             runs.wayOutLook(this::wayOut);
+            runs.markLook(this::markLook);
             startGear(new net.tfminecraft.trialrooms.dungeon.gear.MythicStats());
         } else {
             plugin.getLogger().warning("[dungeons] dungeon loot is off: it needs MMOItems and AdvancedCrafting");
@@ -285,6 +287,11 @@ public final class DungeonModule {
         return lootKit == null ? null : loot.look(lootKit.looks() + "way_out");
     }
 
+    /** What dungeon marks look like, or null without the look. */
+    org.bukkit.inventory.ItemStack markLook() {
+        return lootKit == null ? null : loot.look(lootKit.looks() + "dungeon_mark");
+    }
+
     Map<String, net.tfminecraft.trialrooms.dungeon.gear.GearSet> sets() {
         return lootKit == null ? Map.of() : lootKit.sets();
     }
@@ -295,7 +302,8 @@ public final class DungeonModule {
 
     /** Enemy attacks: windups, strikes, openings (every tick). */
     void startCombat(net.tfminecraft.trialrooms.dungeon.combat.MobControl control) {
-        attacks = new net.tfminecraft.trialrooms.dungeon.combat.Attacks(control, this::combat, this::marked);
+        attacks = new net.tfminecraft.trialrooms.dungeon.combat.Attacks(control, this::combat, this::marked,
+                runs::mobTier);
         var pm = plugin.getServer().getPluginManager();
         if (control instanceof org.bukkit.event.Listener l) {
             pm.registerEvents(l, plugin);

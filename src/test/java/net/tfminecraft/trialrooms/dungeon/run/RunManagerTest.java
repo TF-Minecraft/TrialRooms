@@ -298,6 +298,15 @@ class RunManagerTest {
   }
 
   /** Whether one of the player's messages so far holds the text (and drains them). */
+  /** Whether any note on a player's action bar so far holds a text (the notes are used up). */
+  static boolean barMatching(PlayerMock p, String text) {
+    boolean found = false;
+    for (var c = p.nextActionBar(); c != null; c = p.nextActionBar()) {
+      found |= net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(c).contains(text);
+    }
+    return found;
+  }
+
   static boolean nextMatching(PlayerMock p, String text) {
     String m;
     boolean found = false;
@@ -423,6 +432,267 @@ class RunManagerTest {
     runs.runs().forEach(r -> runs.end(r, false, null));
   }
 
+  static net.kyori.adventure.bossbar.BossBar clockOf(PlayerMock p) {
+    for (var b : p.activeBossBars()) {
+      if (net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(b.name()).startsWith("⌛")) {
+        return b;
+      }
+    }
+    return null;
+  }
+
+  @Test
+  void harderRunsExplainLess() {
+    PlayerMock a = player("Ann");
+    // Hard: the short form in chat
+    difficulties = List.of(new Difficulty("hard", "Hard", 2, 1, 1, null, "", 0, 0, new Difficulty.Banking(0, true, 1),
+        false, 1));
+    runs.useGate(a, gates.add(main.getBlockAt(10, 69, 10), "delve"), "hard");
+    RunManager.ActiveRun ar = only();
+    nextMatching(a, "");
+    into(a, RoomType.REST);
+    ticks(1);
+    List<String> said = new ArrayList<>();
+    for (String m = a.nextMessage(); m != null; m = a.nextMessage()) {
+      said.add(m);
+    }
+    assertTrue(said.contains("§aRest room reached."), said.toString());
+    into(a, RoomType.TREASURE);
+    ticks(1);
+    assertFalse(nextMatching(a, "A treasure room"), "no explanation past the easiest");
+    runs.tip(ar, "full only", null);
+    runs.end(ar, false, null);
+    // Nightmare: a note on the action bar only, and no hint of the way on
+    difficulties = List.of(new Difficulty("nightmare", "Nightmare", 3, 1, 1, null, "", 0, 0,
+        new Difficulty.Banking(0, true, 1), false, 1));
+    runs.useGate(a, gates.add(main.getBlockAt(12, 69, 10), "delve"), "nightmare");
+    ar = only();
+    nextMatching(a, "");
+    into(a, RoomType.REST);
+    ticks(1);
+    assertFalse(nextMatching(a, "Rest room"));
+    assertTrue(barMatching(a, "Rest room reached."));
+    now.addAndGet(settings.hintSeconds() * 1000L + 1);
+    ticks(1);
+    assertFalse(nextMatching(a, "Lost?"), "no hint on the harder runs");
+    runs.end(ar, false, null);
+  }
+
+  @Test
+  void aRunWithoutBoardsShowsAPlainClock() {
+    PlayerMock a = player("Ann");
+    runs.useGate(a, gates.add(main.getBlockAt(10, 69, 10), "delve"));
+    ticks(1);
+    assertEquals(net.kyori.adventure.bossbar.BossBar.Color.WHITE, clockOf(a).color());
+    assertEquals(0f, clockOf(a).progress());
+    runs.runs().forEach(r -> runs.end(r, false, null));
+    now.addAndGet(1_000);
+    ticks(1);
+    assertNull(clockOf(a), "gone with the run");
+  }
+
+  @Test
+  void runsCountKillsDamageFallsAndRevivesAndAddThemToEachCharactersTotals() {
+    PlayerMock a = player("Ann");
+    PlayerMock b = player("Bo");
+    assertEquals(List.of("§cNo dungeon totals to show."), runs.totals(a), "records off");
+    Records records = new Records(temp.resolve("records.yml").toFile(), Logger.getLogger("t"));
+    runs.records(records);
+    characterOf.remove("Cy");
+    assertEquals(List.of("§cNo dungeon totals to show."), runs.totals(server.addPlayer("Cy")), "no character");
+    when(chars.partyLeader(a)).thenReturn(a.getUniqueId());
+    when(chars.partyMembers(a)).thenReturn(List.of(a.getUniqueId(), b.getUniqueId()));
+    runs.useGate(a, gates.add(main.getBlockAt(10, 69, 10), "delve"));
+    assertTrue(runs.nameParty(a, "Frost Wolves"));
+    RunManager.ActiveRun ar = only();
+    into(a, RoomType.COMBAT);
+    ticks(settings.countdownSeconds() * 2 + 2);
+    Entity first = spawned.getFirst();
+    assertEquals(1, runs.mobTier(first));
+    assertEquals(1, runs.mobTier(a), "outside any run defaults to 1");
+    runs.mobHurt(first, a, 0);
+    runs.mobHurt(first, a, 40);
+    runs.mobDied(first, a);
+    runs.mobDied(spawned.get(1 % spawned.size()), player("Stranger")); // (not in the run: no kill)
+    runs.playerHurt(a, 6.4);
+    runs.playerHurt(player("Outsider"), 3);
+    runs.down(b);
+    ticks(1);
+    a.teleport(b.getLocation());
+    a.setSneaking(true);
+    ticks(settings.reviveSeconds() * 2);
+    assertFalse(runs.isDowned(b));
+    now.addAndGet(75_000);
+    while (a.nextMessage() != null) {
+      // (what came before)
+    }
+    runs.end(ar, false, null);
+    assertTrue(nextMatching(a, "Ann§7: §f1§7 kill, §f40§7 dealt, §f6§7 taken, §f1§7 revive"), "the summary");
+    String bo;
+    boolean boLine = false;
+    while ((bo = b.nextMessage()) != null) {
+      boLine |= bo.contains("Bo§7: §f0§7 kills, §f0§7 dealt, §f0§7 taken, §f1§7 fall");
+    }
+    assertTrue(boLine);
+    assertEquals(new Records.Lifetime(1, 0, 1, 40, 6, 0, 1), records.lifetime("char-Ann"));
+    assertEquals(new Records.Lifetime(1, 0, 0, 0, 0, 1, 0), records.lifetime("char-Bo"));
+    assertEquals(List.of("§6Your dungeon totals §7(this character)", "§7Runs §f1 §7· cleared §f0",
+        "§7Kills §f1 §7· damage dealt §f40 §7· taken §f6", "§7Falls §f0 §7· revives §f1"), runs.totals(a));
+    assertTrue(Files.exists(temp.resolve("records.yml")));
+
+    // a stop is no run of theirs: no summary, nothing added
+    now.addAndGet(RunManager.NAME_MS);
+    runs.useGate(a, gates.all().getFirst());
+    assertTrue(runs.nameParty(a, "Frost Wolves"));
+    while (a.nextMessage() != null) {
+      // (the way in)
+    }
+    runs.end(only(), true, true, null);
+    assertFalse(nextMatching(a, "Run summary"));
+    assertEquals(1, records.lifetime("char-Ann").runs());
+
+    // RunStats plural revives
+    RunStats rs = new RunStats();
+    rs.of(a.getUniqueId()).revives = 2;
+    assertTrue(rs.summary(1000, "§aCleared", Map.of(a.getUniqueId(), "Ann"), Map.of()).get(1).contains("§f2§7 revives"));
+
+    // Codex review fixes: M3 (sweep strips map outside), M4 (wonBy & failed entry), M5 (stop on COMPLETE), m6 (vault exit summary), m7 (reconnect map)
+    PlayerMock c = player("Cy2");
+    characterOf.put("Cy2", "char-Cy2");
+    when(chars.partyMembers(a)).thenReturn(List.of(a.getUniqueId(), b.getUniqueId(), c.getUniqueId()));
+    now.addAndGet(RunManager.NAME_MS);
+    runs.useGate(a, gates.all().getFirst());
+    assertTrue(runs.nameParty(a, "Frost Wolves"));
+    RunManager.ActiveRun ar2 = only();
+    // simulate Cy2's entry teleport failing (stayed outside, removed from ar2.party)
+    ar2.party.remove(c.getUniqueId());
+    c.teleport(new Location(main, 10, 70, 10));
+    // m7: reconnect after doors open gets a dungeon map
+    b.getInventory().clear();
+    runs.sweep(b);
+    assertNotNull(mapOf(b), "reconnect after doors open hands a map");
+    // M3: sweep outside dungeon world strips map
+    b.teleport(new Location(main, 10, 70, 10));
+    runs.sweep(b);
+    assertNull(mapOf(b), "map stripped outside dungeon");
+    // Bo leaves before the vault: gets runs+1, wins+0
+    runs.leave(b);
+    // Ann clears the boss and reaches the vault (wins = true), then steps out through the vault exit (Status.LEFT)
+    into(a, RoomType.BOSS);
+    ticks(settings.countdownSeconds() * 2 + 4);
+    killAll();
+    ticks(4);
+    into(a, RoomType.VAULT);
+    ticks(2);
+    assertTrue(ar2.wonBy.contains(a.getUniqueId()));
+    assertFalse(ar2.wonBy.contains(b.getUniqueId()));
+    ar2.run.leave(a.getUniqueId());
+    while (a.nextMessage() != null) {
+      // clear earlier messages
+    }
+    // M5 + m6: server stop on COMPLETE still saves lifetime totals and sends summary to online wonBy who exited
+    runs.end(ar2, true, true, null);
+    assertTrue(nextMatching(a, "Run summary"), "online vault-exiter still gets summary");
+    assertEquals(2, records.lifetime("char-Ann").runs());
+    assertEquals(1, records.lifetime("char-Ann").wins());
+    assertEquals(2, records.lifetime("char-Bo").runs());
+    assertEquals(0, records.lifetime("char-Bo").wins());
+    assertEquals(new Records.Lifetime(0, 0, 0, 0, 0, 0, 0), records.lifetime("char-Cy2"), "failed entry never counted");
+  }
+
+  static org.bukkit.inventory.ItemStack mapOf(PlayerMock p) {
+    for (org.bukkit.inventory.ItemStack i : p.getInventory().getContents()) {
+      if (DungeonMap.is(i)) {
+        return i;
+      }
+    }
+    return null;
+  }
+
+  @Test
+  void theMapShowsTheRoomsThePartyEnteredAndThePartyItself() {
+    PlayerMock a = player("Ann");
+    PlayerMock b = player("Bo");
+    when(chars.partyLeader(a)).thenReturn(a.getUniqueId());
+    when(chars.partyMembers(a)).thenReturn(List.of(a.getUniqueId(), b.getUniqueId()));
+    for (int i = 0; i < b.getInventory().getSize(); i++) {
+      b.getInventory().setItem(i, new org.bukkit.inventory.ItemStack(org.bukkit.Material.STONE));
+    }
+    runs.useGate(a, gates.add(main.getBlockAt(10, 69, 10), "delve"));
+    RunManager.ActiveRun ar = only();
+    org.bukkit.inventory.ItemStack held = mapOf(a);
+    assertNotNull(held, "handed out as the doors open");
+    assertNull(mapOf(b), "a full pack gets none");
+    assertTrue(barMatching(b, "No room in your pack"));
+    assertTrue(runs.map.give(a), "one is enough");
+    assertEquals(1, java.util.Arrays.stream(a.getInventory().getContents()).filter(DungeonMap::is).count());
+    assertFalse(DungeonMap.is(null));
+    assertFalse(DungeonMap.is(new org.bukkit.inventory.ItemStack(org.bukkit.Material.STONE)));
+    assertFalse(DungeonMap.is(new org.bukkit.inventory.ItemStack(org.bukkit.Material.FILLED_MAP)));
+    org.bukkit.inventory.ItemStack plain = new org.bukkit.inventory.ItemStack(org.bukkit.Material.FILLED_MAP);
+    plain.editMeta(m -> m.displayName(net.kyori.adventure.text.Component.text("Old map")));
+    assertFalse(DungeonMap.is(plain), "some other map");
+    org.bukkit.map.MapView view = ((org.bukkit.inventory.meta.MapMeta) held.getItemMeta()).getMapView();
+    assertEquals(List.of(runs.map), view.getRenderers());
+    assertTrue(view.isLocked());
+
+    java.awt.Color[][] px = new java.awt.Color[128][128];
+    org.bukkit.map.MapCanvas canvas = mock(org.bukkit.map.MapCanvas.class);
+    doAnswer(i -> {
+      px[(int) i.getArgument(0)][(int) i.getArgument(1)] = i.getArgument(2);
+      return null;
+    }).when(canvas).setPixelColor(anyInt(), anyInt(), any());
+    DungeonMap.Fit fit = DungeonMap.Fit.of(layout);
+    int fight = room(RoomType.COMBAT);
+    int[] fc = layout.rooms().get(fight).cells().getFirst();
+    int[] ec = layout.rooms().get(geo.roomAt(a.getLocation().getX(), a.getLocation().getZ())).cells().getFirst();
+    ticks(1);
+    runs.map.render(view, canvas, a);
+    assertEquals(DungeonMap.CLEARED, px[fit.px(ec[0] + 0.5)][fit.py(ec[1] + 0.5)], "the room they stand in: nothing to fight");
+    assertEquals(DungeonMap.BACK, px[fit.px(fc[0] + 0.5)][fit.py(fc[1] + 0.5)], "not entered yet");
+    var cursors = org.mockito.ArgumentCaptor.forClass(org.bukkit.map.MapCursorCollection.class);
+    verify(canvas).setCursors(cursors.capture());
+    assertEquals(2, cursors.getValue().size());
+    assertEquals(org.bukkit.map.MapCursor.Type.PLAYER, cursors.getValue().getCursor(0).getType());
+    assertEquals(org.bukkit.map.MapCursor.Type.FRAME, cursors.getValue().getCursor(1).getType());
+
+    // nothing new: only the cursors move
+    clearInvocations(canvas);
+    runs.map.render(view, canvas, a);
+    verify(canvas, never()).setPixelColor(anyInt(), anyInt(), any());
+    verify(canvas).setCursors(any());
+
+    // the fight room, cleared, lightens; Bo down shows as a cross, and Bo outside the dungeon not at all
+    into(a, RoomType.COMBAT);
+    ticks(settings.countdownSeconds() * 2 + 2);
+    runs.map.render(view, canvas, a);
+    assertEquals(DungeonMap.ROOM, px[fit.px(fc[0] + 0.5)][fit.py(fc[1] + 0.5)], "entered, not cleared");
+    killAll();
+    ticks(1);
+    assertEquals(DungeonRun.Room.CLEARED, ar.run.room(fight));
+    runs.down(b);
+    clearInvocations(canvas);
+    runs.map.render(view, canvas, a);
+    assertEquals(DungeonMap.CLEARED, px[fit.px(fc[0] + 0.5)][fit.py(fc[1] + 0.5)]);
+    verify(canvas).setCursors(cursors.capture());
+    assertEquals(org.bukkit.map.MapCursor.Type.RED_X, cursors.getValue().getCursor(1).getType());
+    b.teleport(new Location(main, 0, 70, 0));
+    clearInvocations(canvas);
+    runs.map.render(view, canvas, a);
+    verify(canvas).setCursors(cursors.capture());
+    assertEquals(1, cursors.getValue().size());
+
+    // someone in no run sees nothing drawn
+    clearInvocations(canvas);
+    runs.map.render(view, canvas, player("Cy"));
+    verifyNoInteractions(canvas);
+
+    // the map stays in the dungeon
+    assertTrue(runs.leave(a));
+    assertNull(mapOf(a));
+    runs.runs().forEach(r -> runs.end(r, false, null));
+  }
+
   @Test
   void wonGateRunsGoOnTheLeaderboardsAndFeatsAreTold() {
     Records records = new Records(temp.resolve("records.yml").toFile(), Logger.getLogger("t"));
@@ -436,53 +706,130 @@ class RunManagerTest {
       }
 
       @Override
-      public void feat(org.bukkit.entity.Player p, String recipe, String difficulty, RunRewards.Moment moment,
-          java.util.UUID run, List<String> party) {
-        feats.add(p.getName() + " " + recipe + " [" + difficulty + "] " + moment + " " + party);
+      public void feat(org.bukkit.entity.Player p, String recipe, String difficulty, String boss,
+          RunRewards.Moment moment, java.util.UUID run, List<String> party) {
+        feats.add(p.getName() + " " + recipe + " [" + difficulty + "] {" + boss + "} " + moment + " " + party);
       }
     });
     PlayerMock a = player("Ann");
-    runs.useGate(a, gates.add(main.getBlockAt(10, 69, 10), "delve"));
+    // the gate asks the party's name first; the next chat line is it
+    GateStore.Gate g1 = gates.add(main.getBlockAt(10, 69, 10), "delve");
+    assertFalse(runs.nameParty(a, "Frost Wolves"), "nobody asked yet");
+    runs.useGate(a, g1);
+    assertTrue(runs.awaitingName(a));
+    assertTrue(nextMatching(a, "Name your party for the leaderboards"));
+    assertTrue(runs.runs().isEmpty(), "no run before the name");
+    assertTrue(runs.nameParty(a, "no"));
+    assertTrue(nextMatching(a, "A party name has 3 to 24 letters"));
+    assertTrue(runs.nameParty(a, "  Frost   Wolves "));
+    assertFalse(runs.awaitingName(a));
+    assertEquals("Frost Wolves", records.lastName(a.getUniqueId()));
     win(a, 65_000);
-    assertEquals(List.of("Ann delve [] BOSS [Ann]", "Ann delve [] VAULT [Ann]"), feats);
-    assertEquals(65_000, records.top("delve", null, 1).getFirst().millis());
-    assertTrue(nextMatching(a, "A new record: §f1:05 §7(solo)"));
+    assertEquals(List.of("Ann delve [] {} BOSS [Ann]", "Ann delve [] {} VAULT [Ann]"), feats, "a kit without fights: no boss");
+    assertEquals(65_000, records.top("delve", null).getFirst().millis());
+    assertEquals("Frost Wolves", records.top("delve", null).getFirst().party());
+    assertTrue(nextMatching(a, "A new record: §f1:05"));
+    // asked again each time, with the last name a click away; slower: place 2, the party's best stays
     runs.useGate(a, gates.add(main.getBlockAt(12, 69, 10), "delve"));
+    assertTrue(runs.awaitingName(a));
+    runs.nameParty(a, "Frost Wolves");
+    // the run's clock races the party's best and the record
+    ticks(1);
+    net.kyori.adventure.bossbar.BossBar clock = clockOf(a);
+    String shown = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(clock.name());
+    assertTrue(shown.startsWith("⌛ 0:0") && shown.endsWith("your best 1:05  ·  record 1:05"), shown);
+    assertEquals(net.kyori.adventure.bossbar.BossBar.Color.GREEN, clock.color());
+    now.addAndGet(66_000);
+    ticks(1);
+    assertEquals(net.kyori.adventure.bossbar.BossBar.Color.RED, clockOf(a).color(), "past the best");
+    now.addAndGet(-66_000);
     win(a, 70_000);
-    assertTrue(nextMatching(a, "Your time: §f1:10§7, place 2 on the board (solo)"));
+    assertTrue(nextMatching(a, "Frost Wolves's best stays 1:05."));
+    // a name not used in time: asked again
+    runs.useGate(a, gates.add(main.getBlockAt(13, 69, 10), "delve"));
+    now.addAndGet(RunManager.NAME_MS);
+    assertFalse(runs.awaitingName(a));
+    assertFalse(runs.nameParty(a, "Late"));
+    // a given name that expires before the run starts: asked again
+    difficulties = List.of(new Difficulty("normal", "Normal", 1, 1, 1, null, ""));
+    GateStore.Gate gExp = gates.add(main.getBlockAt(18, 69, 10), "delve");
+    runs.useGate(a, gExp);
+    assertTrue(runs.nameParty(a, "Old Band"));
+    now.addAndGet(RunManager.NAME_MS);
+    runs.useGate(a, gExp);
+    assertTrue(runs.awaitingName(a), "expired given name asks again");
+    difficulties = List.of();
     // a staff start chooses its layout: it never goes on the board
     runs.startRun(a, "delve", 3);
     win(a, 1_000);
-    assertEquals(2, records.top("delve", null, 1).size());
-    // a full board of faster clears: just the time
+    assertEquals(2, records.top("delve", null).size());
+    // a full board of faster clears: just the time; a faster party best is told
     for (int i = 0; i < Records.KEEP; i++) {
-      records.add("delve", null, 1, new Records.Clear(1_000, List.of("X"), 1));
+      records.add("delve", null, new Records.Clear(1_000, List.of("X"), 1), runs.week());
     }
     runs.useGate(a, gates.add(main.getBlockAt(14, 69, 10), "delve"));
+    runs.nameParty(a, "Frost Wolves");
+    win(a, 60_000);
+    assertTrue(nextMatching(a, "Frost Wolves's best, 0:05 faster than before."));
+    runs.useGate(a, gates.add(main.getBlockAt(15, 69, 10), "delve"));
+    runs.nameParty(a, "New Band");
     win(a, 80_000);
-    assertTrue(nextMatching(a, "Your time: 1:20 (solo)"));
+    assertTrue(nextMatching(a, "Your time: 1:20"));
+    // the week's board: a time too slow for all time can still place this week
+    now.addAndGet(8L * 24 * 3600 * 1000);
+    runs.useGate(a, gates.add(main.getBlockAt(17, 69, 10), "delve"));
+    runs.nameParty(a, "New Band");
+    win(a, 85_000);
+    assertTrue(nextMatching(a, "place 1 this week"));
     // at a difficulty: its own board, and the feats name it
     difficulties = List.of(new Difficulty("normal", "Normal", 1, 1, 1, null, ""));
     runs.useGate(a, gates.add(main.getBlockAt(16, 69, 10), "delve"), "normal");
     win(a, 90_000);
-    assertTrue(nextMatching(a, "A new record: §f1:30 §7(Normal, solo)"));
-    assertEquals(1, records.top("delve", "normal", 1).size());
-    assertTrue(feats.contains("Ann delve [normal] VAULT [Ann]"), feats.toString());
-    // a member who left is no part of the record; one out of the fight is, but rolls no cosmetics
+    assertTrue(nextMatching(a, "A new record: §f1:30 §7(Normal)"));
+    assertEquals(1, records.top("delve", "normal").size());
+    assertTrue(feats.contains("Ann delve [normal] {} VAULT [Ann]"), feats.toString());
+    // a member who left is no part of the record; one out of the fight is, but rolls no cosmetics;
+    // only the leader is asked
     difficulties = List.of();
     feats.clear();
     PlayerMock b = player("Bo");
     PlayerMock c = player("Cy");
     when(chars.partyLeader(a)).thenReturn(a.getUniqueId());
+    when(chars.partyLeader(b)).thenReturn(a.getUniqueId());
     when(chars.partyMembers(a)).thenReturn(List.of(a.getUniqueId(), b.getUniqueId(), c.getUniqueId()));
-    runs.useGate(a, gates.add(main.getBlockAt(11, 69, 10), "delve"));
+    GateStore.Gate g2 = gates.add(main.getBlockAt(11, 69, 10), "delve");
+    runs.useGate(b, g2);
+    assertFalse(runs.awaitingName(b), "not the leader: the gate says so itself");
+    runs.useGate(a, g2);
+    runs.nameParty(a, "Frost Wolves");
     RunManager.ActiveRun ar = only();
     runs.leave(b);
     ar.run.bleedOut(c.getUniqueId());
     ar.run.bleedOut(c.getUniqueId());
-    win(a, 100_000);
-    assertEquals(List.of("Ann delve [] BOSS [Ann, Cy]", "Ann delve [] VAULT [Ann, Cy]"), feats);
-    assertEquals(List.of("Ann", "Cy"), records.top("delve", null, 2).getFirst().names());
+    win(a, 50_000);
+    assertEquals(List.of("Ann delve [] {} BOSS [Ann, Cy]", "Ann delve [] {} VAULT [Ann, Cy]"), feats);
+    assertEquals(List.of("Ann", "Cy"), records.week("delve", null, runs.week()).getFirst().names());
+    // staff, or creative play at any point: on no board
+    int week = records.week("delve", null, runs.week()).size();
+    a.setOp(true);
+    runs.useGate(a, gates.add(main.getBlockAt(18, 69, 10), "delve"));
+    runs.nameParty(a, "Frost Wolves");
+    win(a, 10_000);
+    a.setOp(false);
+    runs.useGate(a, gates.add(main.getBlockAt(19, 69, 10), "delve"));
+    runs.nameParty(a, "Frost Wolves");
+    a.setGameMode(GameMode.CREATIVE);
+    ticks(1);
+    a.setGameMode(GameMode.SURVIVAL);
+    win(a, 10_000);
+    assertEquals(week, records.week("delve", null, runs.week()).size(), "neither run counted");
+    // while asked, a run already under way is no reason to ask
+    runs.useGate(a, g2);
+    runs.nameParty(a, "Frost Wolves");
+    only();
+    runs.useGate(a, g2);
+    assertFalse(runs.awaitingName(a), "already in a run");
+    runs.runs().forEach(r -> runs.end(r, false, null));
     assertEquals("party of 3", RunManager.size(3));
     assertEquals("solo", RunManager.size(1));
   }
@@ -496,6 +843,23 @@ class RunManagerTest {
     assertEquals(List.of(), runs.weeklyAffixes("nowhere", 1));
     when(module.kits()).thenReturn(Map.of());
     assertEquals(List.of(), runs.weeklyAffixes("delve", 1), "the recipe's kit is gone");
+  }
+
+  @Test
+  void findItemsAndTheMarkLookHaveDefaults() {
+    RunRewards.Find f = RunRewards.Find.of(RunRewards.Moment.BOSS);
+    runs.rewards(null);
+    assertEquals(List.of(), runs.items(f), "no rewards: no items");
+    runs.rewards(new RunRewards() {
+      @Override
+      public void reward(org.bukkit.entity.Player p, String recipe, int tier, RunRewards.Moment moment, java.util.UUID run) {
+      }
+    });
+    assertEquals(List.of(), runs.items(f), "rewards that can't read items: none");
+    assertNull(runs.markLook());
+    org.bukkit.inventory.ItemStack mark = new org.bukkit.inventory.ItemStack(org.bukkit.Material.PAPER);
+    runs.markLook(() -> mark);
+    assertSame(mark, runs.markLook());
   }
 
   @Test
@@ -515,10 +879,23 @@ class RunManagerTest {
         }
       }
     });
+    // the vault's way out stands where its exit is
+    org.bukkit.inventory.ItemStack look = new org.bukkit.inventory.ItemStack(org.bukkit.Material.PAPER);
+    runs.wayOutLook(() -> look);
+    org.bukkit.entity.ItemDisplay display = mock(org.bukkit.entity.ItemDisplay.class);
+    List<Location> stood = new ArrayList<>();
+    doAnswer(i -> {
+      stood.add(i.getArgument(0));
+      i.<java.util.function.Consumer<org.bukkit.entity.ItemDisplay>>getArgument(2).accept(display);
+      return display;
+    }).when(dungeon).spawn(any(Location.class), eq(org.bukkit.entity.ItemDisplay.class),
+        org.mockito.ArgumentMatchers.<java.util.function.Consumer<? super org.bukkit.entity.ItemDisplay>>any());
     PlayerMock a = player("Ann");
     runs.useGate(a, gates.add(main.getBlockAt(10, 69, 10), "delve"));
     win(a, 300_000);
-    assertTrue(nextMatching(a, "Under par (10:00)!"));
+    assertTrue(nextMatching(a, "Under par (10:00): §7the vault holds better loot"));
+    assertFalse(stood.isEmpty());
+    verify(display, atLeastOnce()).setItemDisplayTransform(org.bukkit.entity.ItemDisplay.ItemDisplayTransform.NONE);
     runs.useGate(a, gates.add(main.getBlockAt(12, 69, 10), "delve"));
     win(a, 900_000);
     assertTrue(nextMatching(a, "Par was 10:00."));
@@ -593,8 +970,8 @@ class RunManagerTest {
       }
 
       @Override
-      public void feat(org.bukkit.entity.Player p, String recipe, String difficulty, RunRewards.Moment moment,
-          java.util.UUID run, List<String> party) {
+      public void feat(org.bukkit.entity.Player p, String recipe, String difficulty, String boss,
+          RunRewards.Moment moment, java.util.UUID run, List<String> party) {
         got.add(p.getName() + " feat " + moment);
       }
     };
@@ -626,7 +1003,7 @@ class RunManagerTest {
     assertTrue(nextMatching(a, "What you find is banked every 1 cleared fight rooms and at the rest room."));
     clearCombat(ar, a);
     assertEquals(List.of(), got, "carried, then banked: nothing paid yet");
-    assertTrue(nextMatching(a, "Saved:"));
+    assertTrue(barMatching(a, "Saved:"));
     runs.end(ar, false, null); // the run fails
     assertEquals(List.of("Ann EVENT", "Ann spoils"), got, "Normal keeps all it banked");
     assertTrue(nextMatching(a, "Your finds come home."));
@@ -639,7 +1016,7 @@ class RunManagerTest {
     clearCombat(ar, a);
     into(a, RoomType.REST);
     ticks(2);
-    assertTrue(nextMatching(a, "Saved:"));
+    assertTrue(barMatching(a, "Saved:"));
     runs.leave(a);
     assertEquals(List.of("Ann EVENT", "Ann spoils"), got);
     difficulties = List.of();
@@ -716,7 +1093,7 @@ class RunManagerTest {
     assertTrue(nextMatching(a, "You carry a find"));
     into(a, RoomType.REST);
     ticks(2);
-    assertFalse(nextMatching(a, "Saved:"), "no save points on Nightmare");
+    assertFalse(barMatching(a, "Saved:"), "no save points on Nightmare");
     // Bo falls: what he carries is lost (a life brings him back)
     assertTrue(runs.down(b));
     now.addAndGet(settings.bleedOutSeconds() * 1000L + 1);
@@ -756,7 +1133,7 @@ class RunManagerTest {
       ar.run.bleedOut(c.getUniqueId()); // Cy is out: nothing to find, and no vault
     }
     clearCombat(ar, a, c);
-    assertFalse(nextMatching(a, "Saved:"), "a save point every 2 fight rooms: not yet");
+    assertFalse(barMatching(a, "Saved:"), "a save point every 2 fight rooms: not yet");
     assertFalse(nextMatching(c, "You carry a find"));
     runs.end(ar, false, null);
     assertEquals(List.of(), got, "nothing was banked, and what was carried stays behind");
@@ -772,7 +1149,7 @@ class RunManagerTest {
     ticks(14);
     killAll();
     ticks(4);
-    assertTrue(nextMatching(a, "Saved:"));
+    assertTrue(barMatching(a, "Saved:"));
     into(a, RoomType.VAULT);
     ticks(2);
     assertTrue(got.contains("Ann VAULT") && !got.contains("Cy VAULT"), got.toString());
@@ -958,11 +1335,12 @@ class RunManagerTest {
     assertFalse(runs.reviveNow(ar, a, b, "Smelling Salts"), "Bo is not down");
     assertTrue(runs.down(b));
     assertTrue(runs.reviveNow(ar, a, b, "Smelling Salts"));
+    assertEquals(1, ar.stats.of(a.getUniqueId()).revives, "smelling-salts revive counts");
     assertFalse(runs.isDowned(b));
     assertEquals(6.0, b.getHealth(), 1e-9);
-    assertTrue(nextMatching(b, "Ann brings Bo back up with Smelling Salts."));
+    assertTrue(barMatching(b, "Ann brings Bo back up with Smelling Salts."));
     runs.useSupply(a, new org.bukkit.inventory.ItemStack(org.bukkit.Material.STONE));
-    assertTrue(nextMatching(a, "no longer used"));
+    assertTrue(barMatching(a, "no longer used"));
     runs.hurt(a);
     assertFalse(runs.wardsPotion(a, "slowness"));
     assertFalse(runs.wardsAura(a, "Frozen"));
@@ -1010,12 +1388,33 @@ class RunManagerTest {
   }
 
   @Test
-  void aLobbyOpensWhenTimeRunsOut() {
+  void aLobbyWaitsForTheFirstReadyThenCountsDown() {
+    settings = withLobby(10);
+    PlayerMock a = player("Ann");
+    PlayerMock b = player("Bo");
+    when(chars.partyLeader(a)).thenReturn(a.getUniqueId());
+    when(chars.partyMembers(a)).thenReturn(List.of(a.getUniqueId(), b.getUniqueId()));
+    runs.useGate(a, gates.add(main.getBlockAt(10, 69, 10), "delve"));
+    RunManager.ActiveRun ar = only();
+    now.addAndGet(30_000);
+    ticks(1);
+    assertTrue(ar.lobbyRoom >= 0, "no countdown while nobody is ready");
+    assertTrue(runs.ready(a));
+    now.addAndGet(9_000);
+    ticks(1);
+    assertTrue(ar.lobbyRoom >= 0, "Bo has the lobby time to get ready");
+    now.addAndGet(1_000);
+    ticks(1);
+    assertEquals(-1, ar.lobbyRoom, "then the doors open");
+  }
+
+  @Test
+  void aLobbyNobodyReadiesOpensOnItsOwnLate() {
     settings = withLobby(10);
     PlayerMock a = player("Ann");
     runs.useGate(a, gates.add(main.getBlockAt(10, 69, 10), "delve"));
     RunManager.ActiveRun ar = only();
-    now.addAndGet(9_000);
+    now.addAndGet(RunManager.IDLE_LOBBIES * 10_000L - 1_000);
     ticks(1);
     assertTrue(ar.lobbyRoom >= 0);
     a.teleport(new Location(main, 0, 70, 0)); // nobody inside: still waits for the time
@@ -1152,12 +1551,18 @@ class RunManagerTest {
     into(a, RoomType.VAULT);
     ticks(1);
     assertEquals(DungeonRun.State.COMPLETE, run.state());
-    a.teleport(at(geo.markers(room(RoomType.VAULT), "exit").getFirst()));
-    assertTrue(runs.tryExit(a));
+    assertTrue(nextMatching(a, "Step into the way out to leave"));
+    double[] ex = geo.markers(room(RoomType.VAULT), "exit").getFirst();
+    a.teleport(at(new double[] {ex[0] + 2, ex[1], ex[2]}));
+    ticks(1);
+    assertTrue(runs.inDungeonWorld(a), "by the way out is not in it");
+    assertTrue(runs.tryExit(a), "a right-click by it leaves");
     assertFalse(runs.inDungeonWorld(a));
     assertEquals(GameMode.SURVIVAL, a.getGameMode());
     assertFalse(runs.tryExit(a));
-    assertTrue(runs.leave(b));
+    b.teleport(at(ex));
+    ticks(1);
+    assertFalse(runs.inDungeonWorld(b), "stepping into it leaves");
     assertFalse(runs.leave(b));
     assertEquals(GameMode.SURVIVAL, b.getGameMode());
     ticks(1);
@@ -2269,7 +2674,7 @@ class RunManagerTest {
     ticks(2);
     verify(display).setItemStack(look);
     verify(display).setPersistent(false);
-    assertTrue(nextMatching(a, "A way out glimmers"));
+    assertTrue(nextMatching(a, "has a way out"));
     assertEquals(2, store.pouch(a.getUniqueId()).banked().size(), "the treasure room banked");
     double[] c = ar.geometry().markers(t, "chest").get(0);
     var exit = mock(org.bukkit.block.Block.class);
@@ -2597,7 +3002,7 @@ class RunManagerTest {
     ticks(1);
     into(c, RoomType.TREASURE);
     ticks(1);
-    assertFalse(nextMatching(c, "A way out glimmers"), "shown once");
+    assertFalse(nextMatching(c, "has a way out"), "shown once");
     // the exit fails to pay one of Cy's finds: Cy hears so, and leaves all the same
     assertNull(runs.exitWith(c, List.of(0)));
     assertTrue(nextMatching(c, "Some of your finds could not be handed over yet"));

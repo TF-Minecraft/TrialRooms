@@ -136,7 +136,7 @@ final class RunFinds {
                 h.carried.clear();
                 save(ar, e.getKey());
                 java.util.Optional.ofNullable(org.bukkit.Bukkit.getPlayer(e.getKey()))
-                        .ifPresent(p -> p.sendMessage("§a✦ Saved: §7what you carried is banked."));
+                        .ifPresent(p -> RunManager.notice(p, "§a✦ Saved: §7what you carried is banked."));
             }
         }
     }
@@ -237,7 +237,8 @@ final class RunFinds {
             }
             if (f.moment() == RunRewards.Moment.BOSS) {
                 List<String> party = ar.securedParty.isEmpty() ? RunManager.stayed(ar) : ar.securedParty;
-                runs.safely(p, "a trophy roll", () -> rewards.feat(p, ar.run.recipeId(), d, f.moment(), ar.run.id(), party));
+                runs.safely(p, "a trophy roll", () -> rewards.feat(p, ar.run.recipeId(), d, RunManager.bossId(ar),
+                        f.moment(), ar.run.id(), party));
             }
         }
         if (!failed.isEmpty() && store != null) {

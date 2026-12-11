@@ -12,6 +12,7 @@ import java.util.function.Supplier;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
+import net.tfminecraft.trialrooms.dungeon.gear.GearSet;
 import net.tfminecraft.trialrooms.dungeon.loot.LootKit.Base;
 import net.tfminecraft.trialrooms.dungeon.loot.LootKit.Rarity;
 
@@ -86,6 +87,30 @@ public final class DungeonLoot {
         if (k == null) {
             return new Rolled(null, "Dungeon loot is off: loot.yml has problems (see /tr dungeon reload).");
         }
+        return roll(k, p, tier, luck, rarityId, baseId, dungeon);
+    }
+
+    /**
+     * Staff: an item of one gear set (its id), at that set's rarity; {@code rarityId} may name it too,
+     * and {@code baseId} may force the item as in {@link #roll(Player, int, String, String)}.
+     */
+    public Rolled rollSet(Player p, int tier, String rarityId, String baseId, String setId) {
+        LootKit k = kit.get();
+        if (k == null) {
+            return new Rolled(null, "Dungeon loot is off: loot.yml has problems (see /tr dungeon reload).");
+        }
+        GearSet set = k.sets().values().stream().filter(g -> g.id().equalsIgnoreCase(setId)).findFirst().orElse(null);
+        if (set == null) {
+            return new Rolled(null, "There is no gear set " + setId + " (sets: " + String.join(", ", k.sets().keySet())
+                    + ").");
+        }
+        if (rarityId != null && !rarityId.equalsIgnoreCase(set.rarity())) {
+            return new Rolled(null, "The " + set.name() + " set only comes as " + set.rarity() + ".");
+        }
+        return roll(k.only(set), p, tier, 0, set.rarity(), baseId, set.dungeons().isEmpty() ? null : set.dungeons().getFirst());
+    }
+
+    private Rolled roll(LootKit k, Player p, int tier, double luck, String rarityId, String baseId, String dungeon) {
         Rarity rarity = rarityId == null ? LootRoller.rarity(k, tier, luck, rng) : k.rarity(rarityId);
         if (rarity == null) {
             return new Rolled(null, "There is no rarity " + rarityId + ".");

@@ -96,7 +96,7 @@ final class Supplies {
                 p.sendMessage("§7Your supply pouch is empty. Nothing heals on its own here: buy and pack supplies"
                         + " in the locker (/tr dungeon supplies).");
             } else {
-                p.sendMessage("§cYour supplies could not be taken out of the locker; tell staff if this keeps happening.");
+                RunManager.notice(p, "§cYour supplies could not be taken out of the locker; tell staff if this keeps happening.");
             }
         }
     }
@@ -108,22 +108,22 @@ final class Supplies {
         Supply s = settings().supply(SupplyItems.idOf(item));
         ActiveRun ar = runs.runOf(p);
         if (s == null) {
-            p.sendMessage("§7This supply is no longer used in dungeons.");
+            RunManager.notice(p, "§7This supply is no longer used in dungeons.");
             return;
         }
         if (ar == null || !runs.inDungeonWorld(p) || ar.run.state() != DungeonRun.State.RUNNING) {
-            p.sendMessage("§7Supplies only work in a dungeon run.");
+            RunManager.notice(p, "§7Supplies only work in a dungeon run.");
             return;
         }
         Member m = ar.run.member(p.getUniqueId());
         if (m.status() != Status.ALIVE) {
-            p.sendMessage("§7You can't use supplies now.");
+            RunManager.notice(p, "§7You can't use supplies now.");
             return;
         }
         long now = clock.getAsLong();
         long free = cooldowns.getOrDefault(p.getUniqueId(), Map.of()).getOrDefault(s.use(), 0L);
         if (now < free) {
-            p.sendMessage("§7Wait " + (free - now + 999) / 1000 + "s before using another like it.");
+            RunManager.notice(p, "§7Wait " + (free - now + 999) / 1000 + "s before using another like it.");
             return;
         }
         if (!apply(ar, p, s, now)) {
@@ -141,7 +141,7 @@ final class Supplies {
         switch (s.use()) {
             case HEALTH -> {
                 if (p.getHealth() >= max) {
-                    p.sendMessage("§7You are not hurt.");
+                    RunManager.notice(p, "§7You are not hurt.");
                     return false;
                 }
                 p.setHealth(Math.min(max, p.getHealth() + max * s.amount()));
@@ -150,12 +150,12 @@ final class Supplies {
             }
             case MANA -> {
                 if (mana == null) {
-                    p.sendMessage("§7There is no mana to restore here.");
+                    RunManager.notice(p, "§7There is no mana to restore here.");
                     return false;
                 }
                 double full = mana.max(p);
                 if (mana.mana(p) >= full) {
-                    p.sendMessage("§7Your mana is full.");
+                    RunManager.notice(p, "§7Your mana is full.");
                     return false;
                 }
                 mana.add(p, full * s.amount());
@@ -165,37 +165,37 @@ final class Supplies {
             case BANDAGE -> {
                 int room = ar.run.member(p.getUniqueId()).room();
                 if (bandages.containsKey(p.getUniqueId())) {
-                    p.sendMessage("§7Your bandage is already at work.");
+                    RunManager.notice(p, "§7Your bandage is already at work.");
                     return false;
                 }
                 if (room >= 0 && ar.run.room(room) == DungeonRun.Room.ACTIVE) {
-                    p.sendMessage("§7There is no time to bind wounds in a fight.");
+                    RunManager.notice(p, "§7There is no time to bind wounds in a fight.");
                     return false;
                 }
                 if (p.getHealth() >= max) {
-                    p.sendMessage("§7You are not hurt.");
+                    RunManager.notice(p, "§7You are not hurt.");
                     return false;
                 }
                 long steps = Math.max(1, s.seconds() * 1000L / RunManager.STEP_MS);
                 bandages.put(p.getUniqueId(), new Bandage(max * s.amount() / steps, now + steps * RunManager.STEP_MS));
-                p.sendMessage("§aYou bind your wounds. §7Taking damage stops it.");
+                RunManager.notice(p, "§aYou bind your wounds. §7Taking damage stops it.");
                 return true;
             }
             case REVIVE -> {
                 Player down = nearestDowned(ar, p, s.radius());
                 if (down == null) {
-                    p.sendMessage("§7No downed ally within " + (int) s.radius() + " blocks.");
+                    RunManager.notice(p, "§7No downed ally within " + (int) s.radius() + " blocks.");
                     return false;
                 }
                 return runs.reviveNow(ar, p, down, s.name());
             }
             default -> { // WARD
                 if (wards.containsKey(p.getUniqueId())) {
-                    p.sendMessage("§7You are already warded.");
+                    RunManager.notice(p, "§7You are already warded.");
                     return false;
                 }
                 wards.put(p.getUniqueId(), new Ward(s.name(), s.potions(), s.auras()));
-                p.sendMessage("§bYou drink the " + s.name() + ". §7It stops the next slowing or freezing effect"
+                RunManager.notice(p, "§bYou drink the " + s.name() + ". §7It stops the next slowing or freezing effect"
                         + " until your next fight is over.");
                 return true;
             }
@@ -264,8 +264,8 @@ final class Supplies {
         if (mana != null) {
             mana.add(p, mana.max(p) * share);
         }
-        p.sendMessage("§6You rest by the fire. §7" + (share >= 1 ? "Health and mana restored."
-                : (int) Math.round(share * 100) + "% of your health and mana restored.") + " The fire won't warm you again this run.");
+        RunManager.notice(p, "§6You rest by the fire. §7" + (share >= 1 ? "Health and mana restored."
+                : (int) Math.round(share * 100) + "% of your health and mana restored.") + " You can rest here once per run.");
     }
 
     private boolean byFire(ActiveRun ar, int room, Player p) {
@@ -280,7 +280,7 @@ final class Supplies {
     /** A player took damage: a bandage at work stops. */
     void hurt(Player p) {
         if (bandages.remove(p.getUniqueId()) != null) {
-            p.sendMessage("§cThe blow tears your bandage loose.");
+            RunManager.notice(p, "§cThe blow tears your bandage loose.");
         }
     }
 
@@ -300,7 +300,7 @@ final class Supplies {
             return false;
         }
         wards.remove(p.getUniqueId());
-        p.sendMessage("§bYour " + w.name() + " wards it off.");
+        RunManager.notice(p, "§bYour " + w.name() + " wards it off.");
         return true;
     }
 
@@ -346,7 +346,7 @@ final class Supplies {
             }
             Supply s = pool.get(Math.min(pool.size() - 1, (int) (random.getAsDouble() * pool.size())));
             lockers().giveSupply(p, s, 1);
-            p.sendMessage("§6You find a " + s.name() + " " + where + ".");
+            RunManager.notice(p, "§6You find a " + s.name() + " " + where + ".");
         }
     }
 
