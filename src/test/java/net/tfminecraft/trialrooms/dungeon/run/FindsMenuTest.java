@@ -112,6 +112,7 @@ class FindsMenuTest {
       h.banked.add(room1);
     }
     when(runs.markLook()).thenReturn(new ItemStack(Material.PAPER));
+    when(runs.lootRules(ann)).thenReturn(List.of());
     m.render();
     assertEquals(15, inv.getItem(9).getAmount());
     assertEquals(64, inv.getItem(10).getAmount());
