@@ -78,29 +78,64 @@ final class DungeonMap extends MapRenderer {
         return inv.addItem(map).isEmpty();
     }
 
-    /** Takes every dungeon map off a player (they never leave the dungeon). */
+    /** Takes every dungeon map off a player, in bundles and shulker boxes too (they never leave the dungeon). */
     void take(Player p) {
         PlayerInventory inv = p.getInventory();
         ItemStack[] all = inv.getContents();
         for (int i = 0; i < all.length; i++) {
-            if (is(all[i])) {
-                inv.setItem(i, null);
+            if (all[i] != null && strip(all[i])) {
+                inv.setItem(i, is(all[i]) ? null : all[i]);
             }
         }
         drawn.remove(p.getUniqueId());
     }
 
+    /** Whether an item is a dungeon map or held some (then taken out of it). */
+    static boolean strip(ItemStack item) {
+        if (is(item)) {
+            return true;
+        }
+        if (item.getItemMeta() instanceof org.bukkit.inventory.meta.BundleMeta bundle && bundle.hasItems()) {
+            List<ItemStack> kept = bundle.getItems().stream().filter(i -> !is(i)).toList();
+            if (kept.size() < bundle.getItems().size()) {
+                bundle.setItems(kept);
+                item.setItemMeta(bundle);
+                return true;
+            }
+        } else if (item.getItemMeta() instanceof org.bukkit.inventory.meta.BlockStateMeta state
+                && state.getBlockState() instanceof org.bukkit.block.ShulkerBox box) {
+            boolean found = false;
+            for (int i = 0; i < box.getInventory().getSize(); i++) {
+                if (is(box.getInventory().getItem(i))) {
+                    box.getInventory().setItem(i, null);
+                    found = true;
+                }
+            }
+            if (found) {
+                state.setBlockState(box);
+                item.setItemMeta(state);
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** The one map view, made the first time a map is handed out. */
     MapView view() {
         if (view == null) {
-            view = Bukkit.createMap(runs.world());
-            for (MapRenderer r : List.copyOf(view.getRenderers())) {
-                view.removeRenderer(r);
-            }
-            view.setLocked(true); // (no terrain scans while it is carried: the renderer draws it all)
-            view.addRenderer(this);
+            view = attach(Bukkit.createMap(runs.world()));
         }
         return view;
+    }
+
+    /** Clears default renderers, locks terrain scans, and attaches this renderer to {@code v}. */
+    MapView attach(MapView v) {
+        for (MapRenderer r : List.copyOf(v.getRenderers())) {
+            v.removeRenderer(r);
+        }
+        v.setLocked(true); // (no terrain scans while it is carried: the renderer draws it all)
+        v.addRenderer(this);
+        return v;
     }
 
     @Override

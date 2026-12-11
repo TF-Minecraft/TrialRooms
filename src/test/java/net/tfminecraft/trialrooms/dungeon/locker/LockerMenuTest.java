@@ -236,7 +236,7 @@ class LockerMenuTest {
 
     @Override
     public org.bukkit.inventory.ItemStack markLook() {
-        return mark;
+        return mark != null ? mark : LockerExtras.super.markLook();
     }
 
     java.util.List<Offer> offers = java.util.List.of(

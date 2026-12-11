@@ -626,6 +626,25 @@ class FightsTest {
     // spots near a player are passed over; with none free, the point itself
     assertFalse(Fights.clearOf(List.of(a), a.getLocation().getX() + 1, a.getLocation().getZ()));
     assertTrue(Fights.clearOf(List.of(a), a.getLocation().getX() + 10, a.getLocation().getZ()));
+    RunManager.ActiveRun ar = only();
+    int combat = room(RoomType.COMBAT);
+    double[] mid = middle(combat);
+    var close = new java.util.Random() {
+      @Override
+      public double nextDouble() {
+        return 0.0; // r = 1.5, guaranteed < 4 blocks from player at mid
+      }
+    };
+    // standable = true (feet passable, head passable, floor solid), player at mid -> clearOf() rejects
+    a.teleport(new Location(runs.world(), mid[0], mid[1], mid[2]));
+    when(block.isPassable()).thenReturn(true, true, false, false);
+    assertEquals(mid[0], runs.fights().near(ar, combat, mid, close).getX(), 1e-9, "clearOf false then standable false");
+    // standable = true, player away -> offset spot accepted
+    a.teleport(new Location(runs.world(), mid[0] + 10, mid[1], mid[2]));
+    when(block.isPassable()).thenReturn(true, true, false);
+    assertEquals(mid[0] + 1.5, runs.fights().near(ar, combat, mid, close).getX(), 1e-9, "all true");
+    // wrong room id -> roomAt() rejects
+    assertEquals(mid[0], runs.fights().near(ar, -999, mid, close).getX(), 1e-9, "roomAt false");
   }
 
   @Test
@@ -761,6 +780,7 @@ class FightsTest {
     when(mob.isDead()).thenReturn(false);
     when(mob.isValid()).thenReturn(false);
     runs.fights().phaseNow(ar, mob);
+    runs.fights().phaseNow(ar, living(org.bukkit.entity.Mob.class, mob.getLocation(), "Other"));
     assertEquals(phaseThen, enc.boss.phase());
     enc.telegraphs.add(new Fights.Active(new Telegraph(Telegraph.Kind.SLAM, a.getLocation().getX(), 65,
         a.getLocation().getZ(), 4, now.get(), now.get())));

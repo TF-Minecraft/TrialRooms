@@ -55,6 +55,70 @@ class DungeonMapTest {
     assertNull(px[2][0], "only the door's stretch");
   }
 
+  static org.bukkit.inventory.ItemStack map() {
+    var map = new org.bukkit.inventory.ItemStack(org.bukkit.Material.FILLED_MAP);
+    map.editMeta(m -> m.getPersistentDataContainer().set(DungeonMap.KEY,
+        org.bukkit.persistence.PersistentDataType.BYTE, (byte) 1));
+    return map;
+  }
+
+  @Test
+  void mapsAreTakenOutOfBundlesAndShulkerBoxes() {
+    var server = org.mockbukkit.mockbukkit.MockBukkit.mock();
+    try {
+      var stone = new org.bukkit.inventory.ItemStack(org.bukkit.Material.STONE);
+      var noMetaMap = mock(org.bukkit.inventory.ItemStack.class);
+      when(noMetaMap.getType()).thenReturn(org.bukkit.Material.FILLED_MAP);
+      when(noMetaMap.hasItemMeta()).thenReturn(false);
+      assertFalse(DungeonMap.is(noMetaMap), "plain filled map without meta");
+      assertFalse(DungeonMap.is(new org.bukkit.inventory.ItemStack(org.bukkit.Material.FILLED_MAP)), "plain filled map");
+      assertTrue(DungeonMap.strip(map()));
+      assertFalse(DungeonMap.strip(stone));
+      var bundle = new org.bukkit.inventory.ItemStack(org.bukkit.Material.BUNDLE);
+      assertFalse(DungeonMap.strip(bundle), "an empty bundle");
+      bundle.editMeta(org.bukkit.inventory.meta.BundleMeta.class, b -> b.setItems(List.of(map(), stone)));
+      assertTrue(DungeonMap.strip(bundle));
+      assertEquals(List.of(stone), ((org.bukkit.inventory.meta.BundleMeta) bundle.getItemMeta()).getItems());
+      assertFalse(DungeonMap.strip(bundle), "nothing left to take");
+      var box = new org.bukkit.inventory.ItemStack(org.bukkit.Material.SHULKER_BOX);
+      box.editMeta(org.bukkit.inventory.meta.BlockStateMeta.class, m -> {
+        var state = (org.bukkit.block.ShulkerBox) m.getBlockState();
+        state.getInventory().setItem(3, map());
+        state.getInventory().setItem(4, stone);
+        m.setBlockState(state);
+      });
+      assertTrue(DungeonMap.strip(box));
+      var left = (org.bukkit.block.ShulkerBox) ((org.bukkit.inventory.meta.BlockStateMeta) box.getItemMeta()).getBlockState();
+      assertNull(left.getInventory().getItem(3));
+      assertEquals(stone, left.getInventory().getItem(4));
+      assertFalse(DungeonMap.strip(box));
+      var chest = new org.bukkit.inventory.ItemStack(org.bukkit.Material.CHEST);
+      assertFalse(DungeonMap.strip(chest), "block state, no shulker box");
+      // take() strips loose maps and maps inside containers from a player's inventory
+      var p = server.addPlayer("Ann");
+      var heldBundle = new org.bukkit.inventory.ItemStack(org.bukkit.Material.BUNDLE);
+      heldBundle.editMeta(org.bukkit.inventory.meta.BundleMeta.class, b -> b.setItems(List.of(map(), stone)));
+      p.getInventory().setItem(0, map());
+      p.getInventory().setItem(1, heldBundle);
+      p.getInventory().setItem(2, stone);
+      var dm = new DungeonMap(null);
+      dm.take(p);
+      assertNull(p.getInventory().getItem(0));
+      assertEquals(List.of(stone), ((org.bukkit.inventory.meta.BundleMeta) p.getInventory().getItem(1).getItemMeta()).getItems());
+      assertEquals(stone, p.getInventory().getItem(2));
+      // attach() clears any existing renderers and locks the view
+      var oldRenderer = mock(org.bukkit.map.MapRenderer.class);
+      var view = mock(org.bukkit.map.MapView.class);
+      when(view.getRenderers()).thenReturn(List.of(oldRenderer));
+      assertSame(view, dm.attach(view));
+      verify(view).removeRenderer(oldRenderer);
+      verify(view).setLocked(true);
+      verify(view).addRenderer(dm);
+    } finally {
+      org.mockbukkit.mockbukkit.MockBukkit.unmock();
+    }
+  }
+
   @Test
   void aLayoutFitsTheMapCentred() {
     DungeonMap.Fit f = new DungeonMap.Fit(-2, 3, 12, 4, 34);

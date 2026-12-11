@@ -460,6 +460,7 @@ class RunManagerTest {
     into(a, RoomType.TREASURE);
     ticks(1);
     assertFalse(nextMatching(a, "A treasure room"), "no explanation past the easiest");
+    runs.tip(ar, "full only", null);
     runs.end(ar, false, null);
     // Nightmare: a note on the action bar only, and no hint of the way on
     difficulties = List.of(new Difficulty("nightmare", "Nightmare", 3, 1, 1, null, "", 0, 0,
@@ -507,6 +508,7 @@ class RunManagerTest {
     into(a, RoomType.COMBAT);
     ticks(settings.countdownSeconds() * 2 + 2);
     Entity first = spawned.getFirst();
+    runs.mobHurt(first, a, 0);
     runs.mobHurt(first, a, 40);
     runs.mobDied(first, a);
     runs.mobDied(spawned.get(1 % spawned.size()), player("Stranger")); // (not in the run: no kill)
@@ -546,6 +548,54 @@ class RunManagerTest {
     runs.end(only(), true, true, null);
     assertFalse(nextMatching(a, "Run summary"));
     assertEquals(1, records.lifetime("char-Ann").runs());
+
+    // RunStats plural revives
+    RunStats rs = new RunStats();
+    rs.of(a.getUniqueId()).revives = 2;
+    assertTrue(rs.summary(1000, "§aCleared", Map.of(a.getUniqueId(), "Ann"), Map.of()).get(1).contains("§f2§7 revives"));
+
+    // Codex review fixes: M3 (sweep strips map outside), M4 (wonBy & failed entry), M5 (stop on COMPLETE), m6 (vault exit summary), m7 (reconnect map)
+    PlayerMock c = player("Cy2");
+    characterOf.put("Cy2", "char-Cy2");
+    when(chars.partyMembers(a)).thenReturn(List.of(a.getUniqueId(), b.getUniqueId(), c.getUniqueId()));
+    now.addAndGet(RunManager.NAME_MS);
+    runs.useGate(a, gates.all().getFirst());
+    assertTrue(runs.nameParty(a, "Frost Wolves"));
+    RunManager.ActiveRun ar2 = only();
+    // simulate Cy2's entry teleport failing (stayed outside, removed from ar2.party)
+    ar2.party.remove(c.getUniqueId());
+    c.teleport(new Location(main, 10, 70, 10));
+    // m7: reconnect after doors open gets a dungeon map
+    b.getInventory().clear();
+    runs.sweep(b);
+    assertNotNull(mapOf(b), "reconnect after doors open hands a map");
+    // M3: sweep outside dungeon world strips map
+    b.teleport(new Location(main, 10, 70, 10));
+    runs.sweep(b);
+    assertNull(mapOf(b), "map stripped outside dungeon");
+    // Bo leaves before the vault: gets runs+1, wins+0
+    runs.leave(b);
+    // Ann clears the boss and reaches the vault (wins = true), then steps out through the vault exit (Status.LEFT)
+    into(a, RoomType.BOSS);
+    ticks(settings.countdownSeconds() * 2 + 4);
+    killAll();
+    ticks(4);
+    into(a, RoomType.VAULT);
+    ticks(2);
+    assertTrue(ar2.wonBy.contains(a.getUniqueId()));
+    assertFalse(ar2.wonBy.contains(b.getUniqueId()));
+    ar2.run.leave(a.getUniqueId());
+    while (a.nextMessage() != null) {
+      // clear earlier messages
+    }
+    // M5 + m6: server stop on COMPLETE still saves lifetime totals and sends summary to online wonBy who exited
+    runs.end(ar2, true, true, null);
+    assertTrue(nextMatching(a, "Run summary"), "online vault-exiter still gets summary");
+    assertEquals(2, records.lifetime("char-Ann").runs());
+    assertEquals(1, records.lifetime("char-Ann").wins());
+    assertEquals(2, records.lifetime("char-Bo").runs());
+    assertEquals(0, records.lifetime("char-Bo").wins());
+    assertEquals(new Records.Lifetime(0, 0, 0, 0, 0, 0, 0), records.lifetime("char-Cy2"), "failed entry never counted");
   }
 
   static org.bukkit.inventory.ItemStack mapOf(PlayerMock p) {
@@ -698,6 +748,15 @@ class RunManagerTest {
     now.addAndGet(RunManager.NAME_MS);
     assertFalse(runs.awaitingName(a));
     assertFalse(runs.nameParty(a, "Late"));
+    // a given name that expires before the run starts: asked again
+    difficulties = List.of(new Difficulty("normal", "Normal", 1, 1, 1, null, ""));
+    GateStore.Gate gExp = gates.add(main.getBlockAt(18, 69, 10), "delve");
+    runs.useGate(a, gExp);
+    assertTrue(runs.nameParty(a, "Old Band"));
+    now.addAndGet(RunManager.NAME_MS);
+    runs.useGate(a, gExp);
+    assertTrue(runs.awaitingName(a), "expired given name asks again");
+    difficulties = List.of();
     // a staff start chooses its layout: it never goes on the board
     runs.startRun(a, "delve", 3);
     win(a, 1_000);
@@ -1274,6 +1333,7 @@ class RunManagerTest {
     assertFalse(runs.reviveNow(ar, a, b, "Smelling Salts"), "Bo is not down");
     assertTrue(runs.down(b));
     assertTrue(runs.reviveNow(ar, a, b, "Smelling Salts"));
+    assertEquals(1, ar.stats.of(a.getUniqueId()).revives, "smelling-salts revive counts");
     assertFalse(runs.isDowned(b));
     assertEquals(6.0, b.getHealth(), 1e-9);
     assertTrue(barMatching(b, "Ann brings Bo back up with Smelling Salts."));

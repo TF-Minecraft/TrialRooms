@@ -89,6 +89,7 @@ class FindsMenuTest {
     h.banked.add(room2);
     h.banked.add(event);
     when(runs.heldBy(ann)).thenReturn(h);
+    when(runs.lootRules(ann)).thenReturn(List.of("Your worn gear stays in the dungeon.", "Banked finds come home."));
     FindsMenu m = new FindsMenu(runs, plugin, ann, FindsMenu.Mode.VIEW);
     m.open();
     var inv = m.getInventory();

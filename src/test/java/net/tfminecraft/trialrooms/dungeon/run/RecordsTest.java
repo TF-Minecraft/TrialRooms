@@ -111,10 +111,17 @@ public class RecordsTest {
         bests:
           delve/hard: [the few=1, broken=x]
         """);
+    String before = Files.readString(f.toPath());
     Records r = new Records(f, Logger.getLogger("t"));
+    assertEquals(before, Files.readString(temp.resolve("records.yml.before-merge")), "the old boards kept as they were");
+    r.lastName(java.util.UUID.randomUUID(), "Saves");
+    Files.writeString(f.toPath(), before);
+    new Records(f, Logger.getLogger("t"));
+    assertEquals(before, Files.readString(temp.resolve("records.yml.before-merge")), "an earlier copy stays");
     List<Clear> merged = r.top("delve", null);
     assertEquals(10, merged.size(), "one board for every size, ten kept");
     assertEquals(new Clear(4500, List.of("Ann", "Bo"), 1), merged.get(0));
+    assertEquals("", new Clear(1000, List.of("Ann"), 1, null).party());
     assertEquals(new Clear(5000, List.of("Ann"), 1), merged.get(1));
     assertEquals("The Few", r.best("delve", "hard").party());
     assertEquals(1, r.partyBest("delve", "hard", "The Few"));

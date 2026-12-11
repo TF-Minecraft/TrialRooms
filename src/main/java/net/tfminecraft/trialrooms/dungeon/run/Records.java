@@ -106,9 +106,18 @@ public final class Records {
                 log.severe("[dungeons] records.yml could not be read (kept as records.yml.broken): " + e.getMessage());
             }
         }
-        load(all.getConfigurationSection("boards"), boards);
+        boolean merged = load(all.getConfigurationSection("boards"), boards);
         week = all.getString("weekly.week", "");
-        load(all.getConfigurationSection("weekly.boards"), weekly);
+        merged |= load(all.getConfigurationSection("weekly.boards"), weekly);
+        if (merged) {
+            // boards kept per party size are merged and trimmed to ten: the old file is kept as it was
+            Path before = file.toPath().resolveSibling(file.getName() + ".before-merge");
+            try {
+                Files.copy(file.toPath(), before); // (never over an earlier copy)
+            } catch (IOException e) {
+                log.warning("[dungeons] records.yml was not copied before merging its boards: " + e);
+            }
+        }
         ConfigurationSection names = all.getConfigurationSection("last-names");
         for (String id : names == null ? java.util.Set.<String>of() : names.getKeys(false)) {
             lastNames.put(id, names.getString(id));
@@ -147,12 +156,16 @@ public final class Records {
         save();
     }
 
-    private void load(ConfigurationSection y, Map<String, List<Clear>> into) {
+    /** Reads boards into {@code into}; true when some were kept per party size (the old way). */
+    private boolean load(ConfigurationSection y, Map<String, List<Clear>> into) {
+        boolean old = false;
         if (y == null) {
-            return;
+            return false;
         }
         for (String key : y.getKeys(false)) {
-            String board = key.matches("[^/]+/[^/]+/\\d{1,3}") ? key.substring(0, key.lastIndexOf('/')) : key;
+            boolean sized = key.matches("[^/]+/[^/]+/\\d{1,3}");
+            old |= sized;
+            String board = sized ? key.substring(0, key.lastIndexOf('/')) : key;
             if (!board.matches("[^/]+/[^/]+")) {
                 log.warning("[dungeons] skipped a board with a broken name in records.yml: " + key);
                 continue;
@@ -172,6 +185,7 @@ public final class Records {
                 list.removeLast();
             }
         }
+        return old;
     }
 
     static String key(String recipe, String difficulty) {

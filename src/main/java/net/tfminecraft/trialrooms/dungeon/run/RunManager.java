@@ -131,6 +131,8 @@ public final class RunManager {
         final RunStats stats = new RunStats();
         /** How long the run took to the vault (-1 until it gets there). */
         long tookMs = -1;
+        /** Members still in the run when it reached the vault: the clear is theirs. */
+        final Set<UUID> wonBy = new HashSet<>();
         double healthFactor = 1;
         /** Fight budget multiplier for the party's size. */
         double enemyFactor = 1;
@@ -1558,6 +1560,7 @@ public final class RunManager {
         }
         clearDowned(ar, down);
         down.setHealth(Math.max(1.0, down.getAttribute(Attribute.MAX_HEALTH).getValue() * 0.3));
+        ar.stats.of(by.getUniqueId()).revives++;
         notice(ar, "§a" + by.getName() + " brings " + down.getName() + " back up with " + with + ".");
         event(ar, by.getName() + " revived " + down.getName() + " with " + with);
         return true;
@@ -1716,6 +1719,9 @@ public final class RunManager {
         if (charId == null) {
             return;
         }
+        if (!inDungeonWorld(p)) {
+            map.take(p); // (out of the dungeon by any way: the map stays behind)
+        }
         ActiveRun ar = byPlayer.get(p.getUniqueId());
         Member m = ar == null ? null : ar.run.member(p.getUniqueId());
         if (lockers != null) {
@@ -1731,6 +1737,7 @@ public final class RunManager {
             respawned(p);
             if (m.status() != Status.OUT && ar.lobbyRoom < 0 && ar.run.state() == DungeonRun.State.RUNNING) {
                 supplies.handOut(ar, List.of(p)); // (missed the doors opening: nothing if they got it)
+                handMaps(List.of(p));
             }
             if (m.status() != Status.OUT) {
                 Location fight = wakePoint(ar);
@@ -2117,6 +2124,7 @@ public final class RunManager {
                         net.kyori.adventure.text.format.NamedTextColor.GRAY))));
         recordWin(ar);
         ar.securedParty = stayed(ar);
+        ar.party.keySet().stream().filter(id -> ar.run.member(id).status() != Status.LEFT).forEach(ar.wonBy::add);
         ar.holding = false; // (what is found from now on is paid at once)
         // the boss fell: what each member here carries and banked comes home
         forPlaying(ar, "the finds", p -> finds.payout(ar, p, 1, true, ""));
@@ -2355,15 +2363,17 @@ public final class RunManager {
             new ArrayList<>(ar.insurePaid.keySet()).forEach(id -> finds.refund(ar, id)); // (the doors never opened)
         }
         // a run that got going (not a stop) gets its summary and counts for everyone's totals
-        boolean counts = !stop && ar.lobbyRoom < 0 && !ar.party.isEmpty();
+        boolean counts = (!stop || outcome == DungeonRun.State.COMPLETE) && ar.lobbyRoom < 0 && !ar.party.isEmpty();
         List<String> summary = counts ? ar.stats.summary(ar.tookMs >= 0 ? ar.tookMs : clock.getAsLong() - ar.openedMs,
                 outcome == DungeonRun.State.COMPLETE ? "§aCleared" : outcome == DungeonRun.State.FAILED ? "§cFailed"
                         : "§7Ended", ar.party, ar.damage) : List.of();
         if (counts && records != null) {
             Map<String, Records.Lifetime> totals = new HashMap<>();
             for (Member m : ar.run.members()) {
-                totals.put(m.characterId(), ar.stats.lifetime(m.id(), outcome == DungeonRun.State.COMPLETE,
-                        ar.damage.getOrDefault(m.id(), 0.0)));
+                if (ar.party.containsKey(m.id())) { // (one whose way in failed never played it)
+                    totals.put(m.characterId(), ar.stats.lifetime(m.id(), ar.wonBy.contains(m.id()),
+                            ar.damage.getOrDefault(m.id(), 0.0)));
+                }
             }
             records.addLifetimes(totals);
         }
@@ -2387,6 +2397,8 @@ public final class RunManager {
                 } else if (p != null) {
                     sweep(p); // (online outside: what came home is handed over now)
                 }
+            } else if (p != null && ar.wonBy.contains(m.id())) {
+                summary.forEach(p::sendMessage); // (stepped out by the vault's way out)
             }
         }
         for (Set<Entity> set : ar.roomMobs.values()) {

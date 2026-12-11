@@ -431,7 +431,7 @@ final class Fights {
      * inside the room, not on top of a player), so groups don't stand in the same places each time;
      * else the point itself.
      */
-    private Location near(ActiveRun ar, int room, double[] base, Random rng) {
+    Location near(ActiveRun ar, int room, double[] base, Random rng) {
         World w = runs.world();
         List<Player> here = inRoom(ar, room);
         for (int k = 0; k < 8; k++) {
