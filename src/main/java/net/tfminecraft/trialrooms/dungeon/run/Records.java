@@ -115,8 +115,10 @@ public final class Records {
             // boards kept per party size are merged and trimmed to ten: the old file is kept as it was
             Path before = file.toPath().resolveSibling(file.getName() + ".before-merge");
             if (!Files.isRegularFile(before)) {
+                Path tmp = file.toPath().resolveSibling(file.getName() + ".before-merge.tmp");
                 try {
-                    Files.copy(file.toPath(), before, StandardCopyOption.REPLACE_EXISTING);
+                    Files.copy(file.toPath(), tmp, StandardCopyOption.REPLACE_EXISTING);
+                    Files.move(tmp, before, StandardCopyOption.REPLACE_EXISTING);
                 } catch (IOException e) {
                     blocked = true;
                     log.severe("[dungeons] records.yml was not copied before merging its boards (saving paused): " + e);
