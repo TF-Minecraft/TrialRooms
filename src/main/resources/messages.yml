@@ -284,7 +284,7 @@ loadout:
   worn-first: "Take the worn loadout off first (wear your own gear) to change loadouts."
   wrong-slot: "That doesn't go in the {slot} slot."
   not-here: "Loadouts go on and come off only in a dungeon's entrance room, before its doors open."
-  worn: "You put on loadout <val>{loadout}</val>. <text>Your own items wait in the locker."
+  worn: "You put on loadout <val>{loadout}</val>. <text>What it replaced waits in the locker."
   own-gear: "You are back in your own gear."
   already-worn: "A loadout is already on: wear your own gear first."
   already-own: "You are already in your own gear."
