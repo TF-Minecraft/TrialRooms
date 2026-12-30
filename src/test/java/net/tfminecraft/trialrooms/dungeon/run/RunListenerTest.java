@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 
 import java.util.ArrayList;
 import java.util.List;
+import net.tfminecraft.trialrooms.Said;
 import net.tfminecraft.rpcharacters.lifecycle.CharacterActivatedEvent;
 import net.tfminecraft.rpcharacters.lifecycle.CharacterSelectionRequestEvent;
 import org.bukkit.Location;
@@ -629,7 +630,7 @@ class RunListenerTest {
     when(runs.playingHere(p)).thenReturn(true);
     l.onUse(drink);
     verify(drink).setCancelled(true);
-    verify(p).sendMessage("§7Only dungeon supplies work in a run.");
+    verify(p).sendMessage(Said.text("Only dungeon supplies work in a run."));
     var bread = click(p, org.bukkit.event.block.Action.RIGHT_CLICK_AIR, new ItemStack(org.bukkit.Material.BREAD));
     l.onUse(bread);
     verify(bread, never()).setCancelled(anyBoolean());

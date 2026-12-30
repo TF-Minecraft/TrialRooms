@@ -1,5 +1,6 @@
 package net.tfminecraft.trialrooms.dungeon.locker;
 
+import net.tfminecraft.trialrooms.Said;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -172,7 +173,7 @@ class LockerListenerTest {
     when(current.getCurrentItem()).thenReturn(bound);
     l.onClick(current);
     verify(current).setCancelled(true);
-    verify(p, times(5)).sendMessage("§cDungeon items stay with you.");
+    verify(p, times(5)).sendMessage(Said.text("Dungeon items stay with you."));
     InventoryClickEvent cursor = click(chest, p);
     when(cursor.getCursor()).thenReturn(bound);
     l.onClick(cursor);

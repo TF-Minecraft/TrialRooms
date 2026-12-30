@@ -1,5 +1,6 @@
 package net.tfminecraft.trialrooms.dungeon.locker;
 
+import net.tfminecraft.trialrooms.Said;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -66,7 +67,7 @@ class LockerMenuTest {
   String last() {
     String m;
     String out = null;
-    while ((m = ann.nextMessage()) != null) {
+    while ((m = Said.next(ann)) != null) {
       out = m;
     }
     return out;
@@ -84,7 +85,7 @@ class LockerMenuTest {
   void theMenuOpensOnlyWithALocker() {
     characterOf.remove("Ann");
     assertFalse(menu().open());
-    assertTrue(last().contains("can't be opened"));
+    assertTrue(last().contains("can't reach your dungeon locker"));
     characterOf.put("Ann", "c1");
     LockerMenu m = menu();
     assertTrue(m.open());
@@ -249,15 +250,15 @@ class LockerMenuTest {
     }
 
     @Override
-    public String buy(org.bukkit.entity.Player p, String item, String rarity) {
+    public net.tfminecraft.tlibs.feedback.Message buy(org.bukkit.entity.Player p, String item, String rarity) {
       asked.add("buy " + item + " " + rarity);
-      return "bought";
+      return Said.message("bought");
     }
 
     @Override
-    public String socket(org.bukkit.entity.Player p, String gem, String item) {
+    public net.tfminecraft.tlibs.feedback.Message socket(org.bukkit.entity.Player p, String gem, String item) {
       asked.add("socket " + gem + " " + item);
-      return "socketed";
+      return Said.message("socketed");
     }
 
     java.util.List<Part> parts = java.util.List.of();
@@ -268,9 +269,9 @@ class LockerMenuTest {
     }
 
     @Override
-    public String trade(org.bukkit.entity.Player p, String item, String other, String slot) {
+    public net.tfminecraft.tlibs.feedback.Message trade(org.bukkit.entity.Player p, String item, String other, String slot) {
       asked.add("trade " + item + " " + other + " " + slot);
-      return "traded";
+      return Said.message("traded");
     }
   }
 

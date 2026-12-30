@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import net.tfminecraft.trialrooms.Said;
 import net.tfminecraft.trialrooms.dungeon.generator.DungeonGenerator;
 import net.tfminecraft.trialrooms.dungeon.generator.DungeonLayout;
 import net.tfminecraft.trialrooms.dungeon.generator.DungeonRecipe;
@@ -342,15 +343,15 @@ public class RunCoreTest {
     Difficulty.Banking b = new Difficulty.Banking(2, true, 1);
     assertEquals(List.of("What you find is banked every 2 cleared fight rooms and at the rest room.",
         "If the run fails, you keep all you banked.", "Fall, and what you carry is lost."),
-        new Difficulty("n", "N", 1, 1, 1, null, "", 0, 0, b, false, 1).lootRules());
+        Said.plain(new Difficulty("n", "N", 1, 1, 1, null, "", 0, 0, b, false, 1).lootRules()));
     assertEquals("What you find is banked every 3 cleared fight rooms.",
-        new Difficulty("n", "N", 1, 1, 1, null, "", 0, 0, new Difficulty.Banking(3, false, 0), false, 1).lootRules().get(0));
+        new Difficulty("n", "N", 1, 1, 1, null, "", 0, 0, new Difficulty.Banking(3, false, 0), false, 1).lootRules().get(0).plain());
     assertEquals("If the run fails, what you banked is lost too.",
-        new Difficulty("n", "N", 1, 1, 1, null, "", 0, 0, new Difficulty.Banking(3, false, 0), false, 1).lootRules().get(1));
+        new Difficulty("n", "N", 1, 1, 1, null, "", 0, 0, new Difficulty.Banking(3, false, 0), false, 1).lootRules().get(1).plain());
     assertEquals("What you find is banked at the rest room.",
-        new Difficulty("h", "H", 1, 1, 1, null, "", 0, 0, new Difficulty.Banking(0, true, 0.5), false, 1).lootRules().get(0));
+        new Difficulty("h", "H", 1, 1, 1, null, "", 0, 0, new Difficulty.Banking(0, true, 0.5), false, 1).lootRules().get(0).plain());
     assertEquals(List.of("Item chances and marks x1.5 for the risk."),
-        new Difficulty("x", "X", 1, 1, 1, null, "", 0, 0, null, false, 1.5).lootRules());
+        Said.plain(new Difficulty("x", "X", 1, 1, 1, null, "", 0, 0, null, false, 1.5).lootRules()));
     assertEquals(List.of(), new Difficulty("x", "X", 1, 1, 1, null, "").lootRules(), "paid at once, nothing at stake");
     assertThrows(IllegalArgumentException.class, () -> new Difficulty.Banking(-1, false, 0));
     assertThrows(IllegalArgumentException.class, () -> new Difficulty.Banking(0, false, -0.1));
@@ -418,16 +419,16 @@ public class RunCoreTest {
       var p = server.addPlayer();
       var q = server.addPlayer();
       Bars bars = new Bars();
-      bars.show(p, "Getting up", 0.5, net.kyori.adventure.bossbar.BossBar.Color.GREEN, 0);
-      bars.show(p, "Getting up", 1.5, net.kyori.adventure.bossbar.BossBar.Color.YELLOW, 500);
+      bars.show(p, net.kyori.adventure.text.Component.text("Getting up"), 0.5, net.kyori.adventure.bossbar.BossBar.Color.GREEN, 0);
+      bars.show(p, net.kyori.adventure.text.Component.text("Getting up"), 1.5, net.kyori.adventure.bossbar.BossBar.Color.YELLOW, 500);
       var bar = p.getBossBars().iterator().next();
       assertEquals(1f, bar.progress(), "clamped to full");
       assertEquals(net.kyori.adventure.bossbar.BossBar.Color.YELLOW, bar.color());
-      bars.show(q, "Reviving", -1, net.kyori.adventure.bossbar.BossBar.Color.GREEN, 400);
+      bars.show(q, net.kyori.adventure.text.Component.text("Reviving"), -1, net.kyori.adventure.bossbar.BossBar.Color.GREEN, 400);
       bars.hideOlder(500);
       assertEquals(1, p.getBossBars().size(), "refreshed at 500: kept");
       assertTrue(q.getBossBars().isEmpty(), "not refreshed: gone");
-      bars.show(q, "Reviving", 0, net.kyori.adventure.bossbar.BossBar.Color.GREEN, 600);
+      bars.show(q, net.kyori.adventure.text.Component.text("Reviving"), 0, net.kyori.adventure.bossbar.BossBar.Color.GREEN, 600);
       q.disconnect();
       bars.hideOlder(2000); // q is offline now: nothing to take down for them
       assertTrue(p.getBossBars().isEmpty());
@@ -438,13 +439,13 @@ public class RunCoreTest {
 
   @Test
   void treasureRoomsAndWaysOutAreInTheLootRules() {
-    List<String> rules = new Difficulty("n", "N", 1, 1, 1, null, "", 0, 0, new Difficulty.Banking(2, true, 1, true, 0.5),
-        false, 1).lootRules();
+    List<String> rules = Said.plain(new Difficulty("n", "N", 1, 1, 1, null, "", 0, 0, new Difficulty.Banking(2, true, 1, true, 0.5),
+        false, 1).lootRules());
     assertEquals("What you find is banked every 2 cleared fight rooms, in treasure rooms and at the rest room.", rules.get(0));
     assertTrue(rules.get(3).startsWith("Some treasure rooms hold a way out"), rules.toString());
     assertEquals("What you find is banked in treasure rooms.",
         new Difficulty("h", "H", 1, 1, 1, null, "", 0, 0, new Difficulty.Banking(0, false, 0.5, true, 0), false, 1)
-            .lootRules().get(0));
+            .lootRules().get(0).plain());
     assertEquals(3, new Difficulty("h", "H", 1, 1, 1, null, "", 0, 0, new Difficulty.Banking(0, false, 0.5, true, 0),
         false, 1).lootRules().size(), "no way out: no line for it");
     assertThrows(IllegalArgumentException.class, () -> new Difficulty.Banking(0, false, 0, false, -0.1));

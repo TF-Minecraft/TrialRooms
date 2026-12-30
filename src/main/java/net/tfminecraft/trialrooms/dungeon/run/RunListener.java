@@ -34,6 +34,7 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 
+import net.tfminecraft.trialrooms.Texts;
 import net.tfminecraft.rpcharacters.lifecycle.CharacterActivatedEvent;
 import net.tfminecraft.rpcharacters.lifecycle.CharacterSelectionRequestEvent;
 import net.tfminecraft.trialrooms.dungeon.supply.SupplyItems;
@@ -187,7 +188,7 @@ public final class RunListener implements Listener {
             event.setCancelled(true);
             Player by = attacker(event);
             if (by != null) { // (its guard is up: say so, so the hit isn't simply lost)
-                RunManager.notice(by, "§bIts guard is up: the blow glances off.");
+                RunManager.notice(by, Texts.info("fight.guarded"));
                 by.playSound(event.getEntity().getLocation(), "minecraft:item.shield.block", 1f, 1f);
             }
         }
@@ -343,7 +344,7 @@ public final class RunListener implements Listener {
         } else if (outsideHeal.test(item) && runs.playingHere(p)) {
             event.setCancelled(true);
             event.setUseItemInHand(org.bukkit.event.Event.Result.DENY);
-            p.sendMessage("§7Only dungeon supplies work in a run.");
+            Texts.info("supplies.only-these").send(p);
         }
     }
 
@@ -351,7 +352,7 @@ public final class RunListener implements Listener {
     public void onConsume(PlayerItemConsumeEvent event) {
         if (outsideHeal.test(event.getItem()) && runs.playingHere(event.getPlayer())) {
             event.setCancelled(true);
-            event.getPlayer().sendMessage("§7Only dungeon supplies work in a run.");
+            Texts.info("supplies.only-these").send(event.getPlayer());
         }
     }
 
@@ -524,7 +525,7 @@ public final class RunListener implements Listener {
     public void onCommand(PlayerCommandPreprocessEvent event) {
         if (restricted(event.getPlayer()) && runs.blocksCommand(event.getMessage())) {
             event.setCancelled(true);
-            event.getPlayer().sendMessage("§cThat doesn't work inside a dungeon. Leave with /tr dungeon leave.");
+            Texts.error("run.no-command").send(event.getPlayer());
         }
     }
 

@@ -17,6 +17,7 @@ import org.bukkit.inventory.meta.ItemMeta;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.tfminecraft.trialrooms.Texts;
 import net.kyori.adventure.text.format.TextDecoration;
 
 /**
@@ -52,8 +53,9 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
             Map.entry(16, 11), Map.entry(17, 12), Map.entry(18, 0), Map.entry(19, 1),
             Map.entry(20, 2), Map.entry(21, 3), Map.entry(22, 4), Map.entry(23, 5), Map.entry(24, 6),
             Map.entry(25, 7), Map.entry(26, 8));
-    private static final Map<Integer, String> SLOT_NAMES = Map.of(39, "Helmet", 38, "Chestplate", 37, "Leggings",
-            36, "Boots", 40, "Off hand", 9, "Ring", 10, "Amulet", 11, "Artifact", 12, "Artifact");
+    /** The keys of the slots' names; any other slot is in the hotbar. */
+    private static final Map<Integer, String> SLOTS = Map.of(39, "helmet", 38, "chestplate", 37, "leggings",
+            36, "boots", 40, "off-hand", 9, "ring", 10, "amulet", 11, "artifact", 12, "artifact");
 
     private final LockerService service;
     private final Player player;
@@ -95,7 +97,7 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
         this.player = player;
         this.canSwap = canSwap;
         this.extras = extras;
-        this.inventory = Bukkit.createInventory(this, 54, Component.text("Dungeon locker"));
+        this.inventory = Bukkit.createInventory(this, 54, Texts.menuTitle("menu.locker.title"));
     }
 
     boolean shopping() {
@@ -122,8 +124,7 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
     /** Opens the menu; false when the player has no usable locker. */
     public boolean open() {
         if (service.locker(player) == null) {
-            player.sendMessage("§cYour dungeon locker can't be opened right now"
-                    + " (play a character, or ask staff if this keeps happening).");
+            Texts.error("locker.unavailable").send(player);
             return false;
         }
         render();
@@ -146,47 +147,31 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
             return;
         }
         if (extras != null) {
-            inventory.setItem(SHOP, button(markIcon(), "Mark shop", false, "§7Your marks: §b" + l.marks(),
-                    "§7Buy the dungeon item you want.", "", "§eClick to open"));
+            inventory.setItem(SHOP, button(markIcon(), false, "menu.locker.shop", "marks", l.marks()));
         }
         for (int i = 0; i < Locker.LOADOUTS; i++) {
             boolean worn = l.worn() == i;
-            inventory.setItem(i, button(i == loadout ? Material.WRITABLE_BOOK : Material.BOOK,
-                    "Loadout " + (i + 1), i == loadout, "§7Items: §f" + l.loadout(i).size(),
-                    worn ? "§aWorn now" : "§eClick to edit"));
+            inventory.setItem(i, button(new ItemStack(i == loadout ? Material.WRITABLE_BOOK : Material.BOOK), i == loadout,
+                    worn ? "menu.locker.loadout-worn" : "menu.locker.loadout", "loadout", i + 1, "items", l.loadout(i).size()));
         }
-        inventory.setItem(WEAR, button(Material.LIME_DYE, "Wear loadout " + (loadout + 1), false,
-                "§7Swaps your own items for this",
-                "§7loadout's. Only in a dungeon's",
-                "§7entrance room, before the doors open."));
-        inventory.setItem(OWN, button(Material.CHEST, "Wear your own gear", l.worn() >= 0,
-                "§7The loadout goes back in the",
-                "§7locker; your own items come back."));
-        inventory.setItem(8, button(Material.KNOWLEDGE_BOOK, "Dungeon items stay in the dungeons", false,
-                "§eItem, then slot: §7add it to the loadout",
-                "§eFilled slot: §7empty it",
-                "§eGem, then item: §7socket it",
-                "§eGun, then shift-click a gun: §7trade parts",
-                "",
-                "§7One item can be in several loadouts.",
-                "§7Leaving a dungeon always gives",
-                "§7your own items back."));
+        inventory.setItem(WEAR, button(new ItemStack(Material.LIME_DYE), false, "menu.locker.wear", "loadout", loadout + 1));
+        inventory.setItem(OWN, button(new ItemStack(Material.CHEST), l.worn() >= 0, "menu.locker.own"));
+        inventory.setItem(8, button(new ItemStack(Material.KNOWLEDGE_BOOK), false, "menu.locker.help"));
         Map<Integer, String> slots = l.loadout(loadout);
         LOADOUT_SLOTS.forEach((menuSlot, invSlot) -> {
             String id = slots.get(invSlot);
             inventory.setItem(menuSlot, id == null || l.item(id) == null
-                    ? button(Material.GRAY_STAINED_GLASS_PANE, SLOT_NAMES.getOrDefault(invSlot, "Hotbar " + (invSlot + 1)),
-                            false, "§8Empty")
+                    ? button(new ItemStack(Material.GRAY_STAINED_GLASS_PANE), false, "menu.locker.empty", "slot", slotName(invSlot))
                     : service.show(l, id));
         });
         List<String> ids = new ArrayList<>(l.items().keySet());
         int pages = Math.max(1, (ids.size() + PAGE - 1) / PAGE);
         page = Math.min(page, pages - 1);
         if (page > 0) {
-            inventory.setItem(PREV, button(Material.ARROW, "Previous page", false));
+            inventory.setItem(PREV, button(new ItemStack(Material.ARROW), false, "menu.previous-page"));
         }
         if (page < pages - 1) {
-            inventory.setItem(NEXT, button(Material.ARROW, "Next page", false));
+            inventory.setItem(NEXT, button(new ItemStack(Material.ARROW), false, "menu.next-page"));
         }
         for (int i = 0; i < PAGE && page * PAGE + i < ids.size(); i++) {
             String id = ids.get(page * PAGE + i);
@@ -202,20 +187,19 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
 
     private void renderShop(Locker l) {
         offers = extras.offers(player);
-        inventory.setItem(BACK, button(Material.ARROW, "Back to the locker", false));
-        inventory.setItem(4, button(markIcon(), "Your marks: " + l.marks(), false,
-                "§eClick §7an item: buy its first rarity", "§eShift-click§7: buy its second"));
+        inventory.setItem(BACK, button(new ItemStack(Material.ARROW), false, "menu.locker.back"));
+        inventory.setItem(4, button(markIcon(), false, "menu.shop.marks", "marks", l.marks()));
         int fit = Math.min(offers.size(), 54 - OFFERS);
         for (int i = 0; i < fit; i++) {
             LockerExtras.Offer o = offers.get(i);
-            List<String> lines = new ArrayList<>();
+            List<Component> lines = Texts.lines("menu.shop.offer", "item", o.name());
             List<String> rarities = new ArrayList<>(o.prices().keySet());
             int shown = Math.min(rarities.size(), 2); // a click and a shift-click
             for (int r = 0; r < shown; r++) {
-                lines.add((r == 0 ? "§eClick: §f" : "§eShift-click: §f") + rarities.get(r) + " §7for §b"
-                        + o.prices().get(rarities.get(r)) + " marks");
+                lines.addAll(Texts.lines(r == 0 ? "menu.shop.price" : "menu.shop.price-second",
+                        "rarity", rarities.get(r), "marks", o.prices().get(rarities.get(r))));
             }
-            inventory.setItem(OFFERS + i, button(o.icon(), o.name(), false, lines.toArray(String[]::new)));
+            inventory.setItem(OFFERS + i, Texts.icon(new ItemStack(o.icon()), lines));
         }
     }
 
@@ -232,16 +216,14 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
         List<String> rarities = new ArrayList<>(o.prices().keySet());
         int pick = shift ? 1 : 0;
         if (pick < rarities.size()) {
-            player.sendMessage(extras.buy(player, o.id(), rarities.get(pick)));
+            extras.buy(player, o.id(), rarities.get(pick)).send(player);
         }
     }
 
     private void renderTrade(Locker l) {
         parts = extras.parts(player, selected, trading);
-        inventory.setItem(BACK, button(Material.ARROW, "Back to the locker", false));
-        inventory.setItem(4, button(Material.ANVIL, "Trade gun parts", false, "§eClick §7a part to move it to the other gun.",
-                "§7Each gun keeps its strength.", "§7A gun takes the set it has the most",
-                "§7parts of; rarer parts count more."));
+        inventory.setItem(BACK, button(new ItemStack(Material.ARROW), false, "menu.locker.back"));
+        inventory.setItem(4, button(new ItemStack(Material.ANVIL), false, "menu.trade.help"));
         if (parts.isEmpty()) { // a gun went away under the menu
             return;
         }
@@ -249,8 +231,8 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
         inventory.setItem(OTHER_GUN, service.show(l, trading));
         for (int i = 0; i < parts.size(); i++) {
             LockerExtras.Part p = parts.get(i);
-            inventory.setItem(PARTS + i, button(Material.CROSSBOW, "Trade parts: " + p.slot(), false, "Left gun: " + p.own(),
-                    "Right gun: " + p.other()));
+            inventory.setItem(PARTS + i, button(new ItemStack(Material.CROSSBOW), false, "menu.trade.part",
+                    "part", p.slot(), "own", p.own(), "other", p.other()));
         }
     }
 
@@ -259,7 +241,7 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
         if (slot == BACK) {
             trading = null;
         } else if (at >= 0 && at < parts.size()) {
-            player.sendMessage(extras.trade(player, selected, trading, parts.get(at).slot()));
+            extras.trade(player, selected, trading, parts.get(at).slot()).send(player);
         }
     }
 
@@ -269,19 +251,15 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
         return look == null ? new ItemStack(Material.EMERALD) : look.clone();
     }
 
-    private static ItemStack button(Material type, String name, boolean glint, String... lore) {
-        return button(new ItemStack(type), name, glint, lore);
+    /** What an empty loadout slot is called. */
+    private static String slotName(int invSlot) {
+        String key = SLOTS.get(invSlot);
+        return key == null ? Texts.word("slot.hotbar-numbered", "number", invSlot + 1) : Texts.word("slot." + key);
     }
 
-    private static ItemStack button(ItemStack it, String name, boolean glint, String... lore) {
+    private static ItemStack button(ItemStack it, boolean glint, String key, Object... values) {
+        Texts.icon(it, Texts.lines(key, values));
         ItemMeta meta = it.getItemMeta();
-        meta.displayName(Component.text(name, NamedTextColor.GOLD).decoration(TextDecoration.ITALIC, false));
-        List<Component> lines = new ArrayList<>();
-        for (String line : lore) {
-            lines.add(net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection()
-                    .deserialize(line).colorIfAbsent(NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false));
-        }
-        meta.lore(lines);
         if (glint) {
             meta.setEnchantmentGlintOverride(true);
         }
@@ -341,7 +319,7 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
         }
         if (extras != null && selected != null && !selected.equals(id) && gem(service.show(l, selected))
                 && !gem(service.show(l, id))) {
-            player.sendMessage(extras.socket(player, selected, id));
+            extras.socket(player, selected, id).send(player);
             selected = null;
             // Show the page the item is on: TLibs puts a socketed item's look back a tick later on a
             // matching item in the open screen, and this keeps that the item's own icon here. Until it
@@ -372,7 +350,7 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
 
     private void slotClick(Locker l, int invSlot) {
         if (l.worn() >= 0) {
-            player.sendMessage("§cTake the worn loadout off first (wear your own gear) to change loadouts.");
+            Texts.error("loadout.worn-first").send(player);
             return;
         }
         if (selected == null) {
@@ -380,8 +358,7 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
         } else {
             ItemStack item = service.show(l, selected);
             if (!fits(item, invSlot)) {
-                player.sendMessage("§cThat doesn't go in the " + SLOT_NAMES.getOrDefault(invSlot, "hotbar").toLowerCase()
-                        + " slot.");
+                Texts.error("loadout.wrong-slot", "slot", Texts.word("slot." + SLOTS.getOrDefault(invSlot, "hotbar")).toLowerCase(java.util.Locale.ROOT)).send(player);
                 return;
             }
             l.assign(loadout, invSlot, selected);
@@ -438,20 +415,20 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
 
     private void swap(boolean wear) {
         if (!canSwap.test(player)) {
-            player.sendMessage("§cLoadouts go on and come off only in a dungeon's entrance room, before its doors open.");
+            Texts.error("loadout.not-here").send(player);
             return;
         }
         LockerService.Result r = wear ? service.wear(player, loadout) : service.takeOff(player);
-        player.sendMessage(switch (r) {
-            case DONE -> wear ? "§aYou put on loadout " + (loadout + 1) + ". Your own items wait in the locker."
-                    : "§aYou are back in your own gear.";
-            case ALREADY_WORN -> "§cA loadout is already on: wear your own gear first.";
-            case NOT_WORN -> "§7You are already in your own gear.";
-            case EMPTY -> "§cLoadout " + (loadout + 1) + " is empty.";
-            case CURSOR -> "§cPut down the item you are holding first.";
-            case SAVE_FAILED -> wear ? "§cThe locker could not be saved, so nothing changed. Tell staff if this keeps happening."
-                    : "§eYou are back in your own gear, but the locker could not be saved. Tell staff.";
-            default -> "§cYour dungeon locker can't be used right now. Tell staff if this keeps happening.";
-        });
+        (switch (r) {
+            case DONE -> wear ? Texts.success("loadout.worn", "loadout", (loadout + 1))
+                    : Texts.success("loadout.own-gear");
+            case ALREADY_WORN -> Texts.error("loadout.already-worn");
+            case NOT_WORN -> Texts.info("loadout.already-own");
+            case EMPTY -> Texts.error("loadout.empty", "loadout", (loadout + 1));
+            case CURSOR -> Texts.error("loadout.cursor");
+            case SAVE_FAILED -> wear ? Texts.error("loadout.not-saved")
+                    : Texts.warning("loadout.own-not-saved");
+            default -> Texts.error("loadout.no-locker");
+        }).send(player);
     }
 }

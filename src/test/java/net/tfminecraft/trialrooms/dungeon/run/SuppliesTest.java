@@ -27,6 +27,7 @@ import org.mockbukkit.mockbukkit.MockBukkit;
 import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
+import net.tfminecraft.trialrooms.Said;
 import net.tfminecraft.trialrooms.dungeon.generator.DungeonGenerator;
 import net.tfminecraft.trialrooms.dungeon.generator.DungeonLayout;
 import net.tfminecraft.trialrooms.dungeon.generator.DungeonRecipe;
@@ -167,8 +168,8 @@ class SuppliesTest {
     when(lockers.handOut(eq(bob), any())).thenReturn(0);
     when(lockers.handOut(eq(cid), any())).thenReturn(-1);
     supplies.handOut(ar, List.of(ann, bob, cid));
-    assertTrue(ann.nextMessage().contains("4 supplies"));
-    assertTrue(bob.nextMessage().contains("pouch is empty"));
+    assertTrue(Said.next(ann).contains("4 supplies"));
+    assertTrue(Said.next(bob).contains("pouch is empty"));
     assertTrue(said(cid).contains("could not be taken"));
     supplies.handOut(ar, List.of(ann));
     verify(lockers, times(1)).handOut(eq(ann), any());
@@ -211,7 +212,7 @@ class SuppliesTest {
     assertEquals(13, ann.getHealth(), 1e-9);
     assertEquals(2, potion.getAmount());
     supplies.use(ann, potion);
-    assertTrue(said(ann).contains("Wait 20s"));
+    assertTrue(said(ann).contains("Ready in 20s"));
     now.addAndGet(20_000);
     supplies.use(ann, potion);
     assertEquals(20, ann.getHealth(), 1e-9, "never past the max");
@@ -299,7 +300,7 @@ class SuppliesTest {
     assertFalse(supplies.wardsPotion(ann, "SLOWNESS"), "none drunk");
     ItemStack draught = item("draught", 2);
     supplies.use(ann, draught);
-    assertTrue(said(ann).contains("You drink the S draught"));
+    assertTrue(said(ann).contains("Warded | The S draught"));
     supplies.use(ann, draught);
     assertTrue(said(ann).contains("already warded"));
     assertFalse(supplies.wardsPotion(ann, "poison"));

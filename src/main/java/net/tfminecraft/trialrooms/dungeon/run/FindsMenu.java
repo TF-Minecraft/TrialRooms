@@ -15,8 +15,10 @@ import org.bukkit.plugin.Plugin;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
+import net.tfminecraft.trialrooms.Texts;
 import net.tfminecraft.trialrooms.dungeon.locker.ClickMenu;
 import net.tfminecraft.trialrooms.dungeon.run.RunRewards.Find;
+import net.tfminecraft.tlibs.feedback.Message;
 
 /**
  * The finds screens. Every click is the screen's own; nothing on it can be taken.
@@ -56,8 +58,8 @@ public final class FindsMenu implements ClickMenu, InventoryHolder {
         this.plugin = plugin;
         this.player = player;
         this.mode = mode;
-        this.inventory = Bukkit.createInventory(this, 54, Component.text(mode == Mode.VIEW ? "Your finds"
-                : mode == Mode.EXIT ? "The way out: pick your finds" : "Insure a worn piece"));
+        this.inventory = Bukkit.createInventory(this, 54, Texts.menuTitle(mode == Mode.VIEW ? "menu.finds.title"
+                : mode == Mode.EXIT ? "menu.exit.title" : "menu.insure.title"));
     }
 
     @Override
@@ -90,16 +92,16 @@ public final class FindsMenu implements ClickMenu, InventoryHolder {
         if (h == null) {
             return;
         }
-        List<String> info = new ArrayList<>();
-        runs.lootRules(player).forEach(rule -> info.addAll(DifficultyMenu.wrap(rule.startsWith("Your worn") ? "§c" : "§7", rule)));
-        if (!info.isEmpty()) {
-            info.add("");
+        List<Component> info = Texts.lines("menu.finds.info");
+        List<Message> rules = runs.lootRules(player);
+        rules.forEach(rule -> info.addAll(DifficultyMenu.wrap(rule)));
+        if (!rules.isEmpty()) {
+            info.add(Component.empty());
         }
-        info.add("§7Carried value: §f" + RunFinds.value(h.carried));
-        info.add("§7Banked value: §f" + RunFinds.value(h.banked));
-        inventory.setItem(INFO, button(Material.BOOK, "Your finds", info));
-        int slot = piles(h.carried, "§c✖ Carried: lost if you fall", FIRST);
-        piles(h.banked, "§a✔ Banked: safe", slot);
+        info.addAll(Texts.lines("menu.finds.values", "carried", RunFinds.value(h.carried), "banked", RunFinds.value(h.banked)));
+        inventory.setItem(INFO, Texts.icon(new ItemStack(Material.BOOK), info));
+        int slot = piles(h.carried, Texts.part("menu.finds.carried"), FIRST);
+        piles(h.banked, Texts.part("menu.finds.banked"), slot);
         int carried = marks(h.carried);
         int banked = marks(h.banked);
         if (carried + banked > 0) {
@@ -111,7 +113,7 @@ public final class FindsMenu implements ClickMenu, InventoryHolder {
      * Every item of the finds on its own icon, the same items stacked into one; a find not rolled
      * yet is one icon. Returns the next free slot.
      */
-    private int piles(List<Find> finds, String status, int slot) {
+    private int piles(List<Find> finds, Component status, int slot) {
         List<ItemStack> items = new ArrayList<>();
         List<Integer> counts = new ArrayList<>();
         for (Find f : finds) {
@@ -135,10 +137,10 @@ public final class FindsMenu implements ClickMenu, InventoryHolder {
             ItemStack it = items.get(i).clone();
             int n = counts.get(i);
             it.setAmount(Math.min(n, it.getMaxStackSize()));
-            List<String> add = new ArrayList<>();
-            add.add("");
+            List<Component> add = new ArrayList<>();
+            add.add(Component.empty());
             if (n > it.getAmount()) {
-                add.add("§7" + n + " in all");
+                add.add(Texts.part("menu.finds.in-all", "count", n));
             }
             add.add(status);
             inventory.setItem(slot++, lines(it, add, false));
@@ -162,14 +164,14 @@ public final class FindsMenu implements ClickMenu, InventoryHolder {
     /** The marks corner: carried and banked marks on one icon of their own. */
     private ItemStack marks(int carried, int banked) {
         ItemStack it = markIcon(carried + banked);
-        List<String> lore = new ArrayList<>();
+        List<Component> lore = Texts.lines("menu.finds.marks");
         if (carried > 0) {
-            lore.add("§7Carried: §f" + carried + " §c· lost if you fall");
+            lore.addAll(Texts.lines("menu.finds.marks-carried", "marks", carried));
         }
         if (banked > 0) {
-            lore.add("§7Banked: §f" + banked);
+            lore.addAll(Texts.lines("menu.finds.marks-banked", "marks", banked));
         }
-        return named(it, "§bDungeon marks", lore);
+        return Texts.icon(it, lore);
     }
 
     private ItemStack markIcon(int amount) {
@@ -187,50 +189,38 @@ public final class FindsMenu implements ClickMenu, InventoryHolder {
         int size = offer.atRisk().size();
         picks.removeIf(i -> i >= size); // (a save point since may have banked some of them away)
         int picked = picks.stream().mapToInt(i -> RunFinds.Offer.weight(offer.atRisk().get(i))).sum();
-        inventory.setItem(INFO, button(Material.ENDER_EYE, "The way out", List.of(
-                "§7Leave alone, right now. You take home:",
-                offer.safe().isEmpty() ? "§f· only the finds you pick" : "§f· your banked finds",
-                offer.safe().isEmpty() ? "" : "§f· the finds you pick",
-                "§7Pick up to §fvalue " + offer.allowance() + "§7: half of",
-                "§7what you'd lose, or your best find.",
-                "§7The rest stays behind.")));
+        inventory.setItem(INFO, Texts.icon(new ItemStack(Material.ENDER_EYE), Texts.lines(
+                offer.safe().isEmpty() ? "menu.exit.info" : "menu.exit.info-banked", "limit", offer.allowance())));
         int slot = FIRST;
         for (Find f : offer.safe()) {
             if (slot < FIRST + SHOWN) {
-                inventory.setItem(slot++, find(f, List.of("§aComes home"), false));
+                inventory.setItem(slot++, find(f, Texts.lines("menu.exit.safe"), false));
             }
         }
         for (int i = 0; i < offer.atRisk().size() && slot < FIRST + SHOWN; i++) {
             boolean on = picks.contains(i);
             inventory.setItem(slot++, find(offer.atRisk().get(i),
-                    List.of(on ? "§bPicked §7· click to put it back" : "§eClick to take it"), on));
+                    Texts.lines(on ? "menu.exit.picked" : "menu.exit.pick"), on));
         }
-        inventory.setItem(CANCEL, button(Material.BARRIER, "Stay", List.of("§7Close this and stay in the run")));
-        inventory.setItem(CONFIRM, button(Material.LIME_DYE, "Leave now", List.of(
-                "§7Picked: §fvalue " + picked + " §7of §f" + offer.allowance())));
+        inventory.setItem(CANCEL, Texts.icon(new ItemStack(Material.BARRIER), Texts.lines("menu.exit.stay")));
+        inventory.setItem(CONFIRM, Texts.icon(new ItemStack(Material.LIME_DYE),
+                Texts.lines("menu.exit.leave", "picked", picked, "limit", offer.allowance())));
     }
 
     private void renderInsure() {
         pieces = runs.insurable(player);
         String insured = runs.insured(player);
-        inventory.setItem(INFO, button(Material.SHIELD, "Insurance", List.of(
-                "§cYour worn dungeon gear is at stake.",
-                "§7Insure one piece: if you fall,",
-                "§7that piece is spared.",
-                "§7Pick it again to cancel: the",
-                "§7marks come back.",
-                "",
-                "§7Your marks: §b" + Math.max(0, runs.marksOf(player)))));
+        inventory.setItem(INFO, Texts.icon(new ItemStack(Material.SHIELD),
+                Texts.lines("menu.insure.info", "marks", Math.max(0, runs.marksOf(player)))));
         if (pieces.isEmpty()) {
-            inventory.setItem(FIRST + 4, button(Material.GRAY_DYE, "Nothing worn",
-                    List.of("§7Put on a loadout in the locker first.")));
+            inventory.setItem(FIRST + 4, Texts.icon(new ItemStack(Material.GRAY_DYE), Texts.lines("menu.insure.nothing")));
         }
         int slot = FIRST;
         for (RunFinds.Insurable i : pieces) {
             if (slot < FIRST + SHOWN) {
                 boolean on = i.id().equals(insured);
-                inventory.setItem(slot++, lines(i.item().clone(), List.of("§7Value: §f" + i.value(),
-                        on ? "§bInsured §7· click to cancel" : "§eClick: §7insure for §b" + i.cost() + " marks"), on));
+                inventory.setItem(slot++, lines(i.item().clone(), Texts.lines(on ? "menu.insure.insured" : "menu.insure.piece",
+                        "value", i.value(), "marks", i.cost()), on));
             }
         }
     }
@@ -256,9 +246,9 @@ public final class FindsMenu implements ClickMenu, InventoryHolder {
             List<Integer> chosen = List.copyOf(picks);
             later(() -> {
                 player.closeInventory();
-                String no = runs.exitWith(player, chosen);
+                Message no = runs.exitWith(player, chosen);
                 if (no != null) {
-                    player.sendMessage(no);
+                    no.send(player);
                 }
             });
             return;
@@ -273,7 +263,7 @@ public final class FindsMenu implements ClickMenu, InventoryHolder {
             List<Integer> more = new ArrayList<>(picks);
             more.add(i);
             if (!offer.allows(more)) {
-                player.sendMessage("§cThat goes past what the way out lets you take (" + offer.allowance() + ").");
+                Texts.error("exit.over-limit", "limit", offer.allowance()).send(player);
                 return;
             }
             picks.add(i);
@@ -286,7 +276,7 @@ public final class FindsMenu implements ClickMenu, InventoryHolder {
         if (i < 0 || i >= pieces.size()) {
             return;
         }
-        player.sendMessage(runs.insure(player, pieces.get(i).id()));
+        runs.insure(player, pieces.get(i).id()).send(player);
         render();
     }
 
@@ -299,36 +289,36 @@ public final class FindsMenu implements ClickMenu, InventoryHolder {
      * One find on one icon (the way out picks whole finds): a single item as itself, several as a
      * bundle listing them, marks alone as marks, anything else by its name.
      */
-    private ItemStack find(Find f, List<String> extra, boolean glint) {
+    private ItemStack find(Find f, List<Component> extra, boolean glint) {
         List<ItemStack> items = f.rolled() ? runs.items(f) : List.of();
-        List<String> lore = new ArrayList<>();
+        List<Component> lore = new ArrayList<>();
         ItemStack it;
         if (items.size() > 1) {
-            it = named(new ItemStack(Material.BUNDLE), "§fRoom spoils", List.of());
+            it = Texts.icon(new ItemStack(Material.BUNDLE), Texts.lines("menu.finds.spoils"));
             lore.addAll(listed(items));
         } else if (items.size() == 1) {
             it = items.get(0).clone();
         } else if (f.marks() > 0) {
-            it = named(markIcon(f.marks()), "§b" + f.marks() + " dungeon marks", List.of());
+            it = Texts.icon(markIcon(f.marks()), Texts.lines("menu.finds.only-marks", "marks", f.marks()));
         } else {
             it = runs.icon(f).clone();
-            lore.add("§f" + f.label());
+            lore.addAll(Texts.lines("menu.finds.name", "find", f.label()));
         }
         if (f.marks() > 0 && !items.isEmpty()) {
-            lore.add("§b+" + f.marks() + " dungeon marks");
+            lore.addAll(Texts.lines("menu.finds.and-marks", "marks", f.marks()));
         }
-        lore.add("");
-        lore.add("§7Value " + f.value());
+        lore.add(Component.empty());
+        lore.addAll(Texts.lines("menu.finds.value", "value", f.value()));
         lore.addAll(extra);
         return lines(it, lore, glint);
     }
 
     /** "3× Frost Shard" lines, the same items counted together. */
-    private static List<String> listed(List<ItemStack> items) {
+    private static List<Component> listed(List<ItemStack> items) {
         java.util.Map<String, Integer> n = new java.util.LinkedHashMap<>();
         items.forEach(i -> n.merge(nameOf(i), i.getAmount(), Integer::sum));
-        List<String> out = new ArrayList<>();
-        n.forEach((name, count) -> out.add("§f" + count + "× " + name));
+        List<Component> out = new ArrayList<>();
+        n.forEach((name, count) -> out.addAll(Texts.lines("menu.finds.listed", "count", count, "item", name)));
         return out;
     }
 
@@ -342,37 +332,15 @@ public final class FindsMenu implements ClickMenu, InventoryHolder {
         return Character.toUpperCase(key.charAt(0)) + key.substring(1);
     }
 
-    private static ItemStack named(ItemStack it, String name, List<String> lore) {
-        ItemMeta meta = it.getItemMeta();
-        meta.displayName(legacy(name));
-        meta.lore(null);
-        it.setItemMeta(meta);
-        return lines(it, lore, false);
-    }
-
-    private static Component legacy(String line) {
-        return net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection()
-                .deserialize(line).decoration(TextDecoration.ITALIC, false);
-    }
-
     /** An item with lines added under its own lore. */
-    private static ItemStack lines(ItemStack it, List<String> add, boolean glint) {
+    private static ItemStack lines(ItemStack it, List<Component> add, boolean glint) {
         ItemMeta meta = it.getItemMeta();
         List<Component> lore = meta.hasLore() ? new ArrayList<>(meta.lore()) : new ArrayList<>();
-        add.forEach(l -> lore.add(legacy(l)));
+        add.forEach(l -> lore.add(l.decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE)));
         meta.lore(lore);
         if (glint) {
             meta.setEnchantmentGlintOverride(true);
         }
-        it.setItemMeta(meta);
-        return it;
-    }
-
-    private static ItemStack button(Material type, String name, List<String> lore) {
-        ItemStack it = new ItemStack(type);
-        ItemMeta meta = it.getItemMeta();
-        meta.displayName(Component.text(name, NamedTextColor.GOLD).decoration(TextDecoration.ITALIC, false));
-        meta.lore(lore.stream().map(l -> (Component) legacy(l).colorIfAbsent(NamedTextColor.GRAY)).toList());
         it.setItemMeta(meta);
         return it;
     }

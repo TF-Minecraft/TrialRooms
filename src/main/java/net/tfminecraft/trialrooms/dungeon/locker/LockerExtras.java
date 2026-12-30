@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.bukkit.entity.Player;
+import net.tfminecraft.tlibs.feedback.Message;
 
 /** What the locker screen offers beyond loadouts: the mark shop and socketing dungeon gems. */
 public interface LockerExtras {
@@ -24,7 +25,7 @@ public interface LockerExtras {
     List<Offer> offers(Player player);
 
     /** Buys an item of the player's choice at a rarity. Returns what to tell them. */
-    String buy(Player player, String item, String rarity);
+    Message buy(Player player, String item, String rarity);
 
     /** A part two guns can trade: its slot, and the part of each gun. */
     record Part(String slot, String own, String other) {
@@ -34,8 +35,8 @@ public interface LockerExtras {
     List<Part> parts(Player player, String item, String other);
 
     /** Trades a part between two guns in the locker. Returns what to tell them. */
-    String trade(Player player, String item, String other, String slot);
+    Message trade(Player player, String item, String other, String slot);
 
     /** Puts a dungeon gem from the locker into a dungeon item in the locker. Returns what to tell them. */
-    String socket(Player player, String gem, String item);
+    Message socket(Player player, String gem, String item);
 }

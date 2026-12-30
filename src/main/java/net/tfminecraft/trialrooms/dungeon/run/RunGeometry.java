@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import net.tfminecraft.trialrooms.Texts;
 import net.tfminecraft.trialrooms.dungeon.generator.DungeonLayout;
 import net.tfminecraft.trialrooms.dungeon.generator.PlacedRoom;
 import net.tfminecraft.trialrooms.dungeon.template.Doorway;
@@ -195,15 +196,16 @@ public final class RunGeometry {
         if (Math.abs(diff) <= 45) {
             where = "ahead";
         } else if (Math.abs(diff) >= 135) {
-            where = "behind you";
+            where = "behind";
         } else if (diff > 0) {
-            where = "to your right";
+            where = "right";
         } else {
-            where = "to your left";
+            where = "left";
         }
         double dy = toY - fromY;
-        String level = dy >= 2 ? ", above" : dy <= -2 ? ", below" : "";
-        return distance + (distance == 1 ? " block " : " blocks ") + where + level;
+        String level = dy >= 2 ? Texts.word("direction.above") : dy <= -2 ? Texts.word("direction.below") : "";
+        return Texts.word(distance == 1 ? "direction.one" : "direction.many", "blocks", distance,
+                "where", Texts.word("direction." + where), "level", level);
     }
 
     private static long key(int x, int z) {

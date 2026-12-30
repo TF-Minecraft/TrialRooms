@@ -23,6 +23,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import net.kyori.adventure.text.Component;
+import net.tfminecraft.trialrooms.Said;
 import net.tfminecraft.trialrooms.dungeon.locker.Locker;
 import net.tfminecraft.trialrooms.dungeon.locker.LockerExtras;
 import net.tfminecraft.trialrooms.dungeon.locker.LockerService;
@@ -141,7 +142,7 @@ public class RewardsTest {
     assertEquals(10, locker.marks());
     assertEquals(1, locker.weekRuns("delve_seithr"));
     assertEquals(DungeonRewards.week(now.get(), ZoneId.of("UTC")), locker.week());
-    verify(ann).sendMessage("§6You found Rimebound Sword§6! §7It is in your dungeon locker.");
+    verify(ann).sendMessage(Said.text("You found Rimebound Sword! It is in your dungeon locker."));
     verify(lockers).saveLocker(ann, locker); // one write for the find, the marks and the counters
   }
 
@@ -193,7 +194,7 @@ public class RewardsTest {
     }
     verify(lockers, times(3)).file(locker, sword);
     assertEquals(50, locker.marks());
-    verify(ann, times(2)).sendMessage(startsWith("§7You have had this week's loot from this dungeon"));
+    verify(ann, times(2)).sendMessage(Said.starts("You have had this week's loot from this dungeon"));
     r.reward(ann, "other", 1, Moment.VAULT, UUID.randomUUID());
     verify(lockers, times(4)).file(locker, sword);
     assertEquals(60, locker.marks(), "the weekly cap");
@@ -223,17 +224,17 @@ public class RewardsTest {
     when(lockers.saveLocker(ann, locker)).thenReturn(false);
     locker.put("id", new byte[] {1});
     rewards(doubles(0.9)).reward(ann, "d", 1, Moment.VAULT, run);
-    verify(ann).sendMessage("§cYou found Rimebound Sword§c, but your locker could not be saved yet. Tell staff.");
+    verify(ann).sendMessage(Said.text("You found Rimebound Sword, but your locker could not be saved yet. Tell staff."));
     assertNotNull(locker.item("id"), "the find stays with its marks for the next save that works");
     clearInvocations(ann);
     rewards(doubles(0.9)).reward(ann, "d", 1, Moment.ELITE, UUID.randomUUID()); // nothing found, save fails quietly
-    verify(ann, never()).sendMessage(contains("could not be saved yet"));
+    verify(ann, never()).sendMessage(Said.has("could not be saved yet"));
     when(lockers.saveLocker(ann, locker)).thenReturn(true);
     // a moment worth nothing and no marks: no message at all about marks
     clearInvocations(ann);
     rules = new RewardRules(new EnumMap<>(Moment.class), 0, 0, 3, 0, Map.of(), Map.of(), 1, "t", "jewellery");
     rewards(doubles(0.9)).reward(ann, "d", 1, Moment.ELITE, UUID.randomUUID());
-    verify(ann, never()).sendMessage(startsWith("§b+"));
+    verify(ann, never()).sendMessage(Said.starts("+"));
   }
 
   @Test
@@ -256,27 +257,27 @@ public class RewardsTest {
         null, Map.of(), List.of(), "gun.rifle", List.of(), 0)));
     assertEquals(org.bukkit.Material.BLAZE_ROD, DungeonRewards.icon(new LootKit.Base("m", "M", LootKit.Slot.WEAPON, null, null,
         null, Map.of(), List.of(), "magic.staff", List.of(), 0)));
-    assertEquals("§cThat costs 30 marks; you have 0.", r.buy(ann, "heavy_helmet", "rare"));
+    assertEquals("That costs 30 marks; you have 0.", Said.plain(r.buy(ann, "heavy_helmet", "rare")));
     locker.marks(100);
     when(loot.roll(ann, 1, "rare", "heavy_helmet")).thenReturn(new DungeonLoot.Rolled(sword, null, "rare"));
-    assertEquals("§aBought Rimebound Sword§a for 30 marks.", r.buy(ann, "heavy_helmet", "rare"));
+    assertEquals("Bought Rimebound Sword for 30 marks.", Said.plain(r.buy(ann, "heavy_helmet", "rare")));
     assertEquals(70, locker.marks());
-    assertEquals("§cThat can't be bought.", r.buy(ann, "heavy_helmet", "legendary"));
+    assertEquals("That can't be bought.", Said.plain(r.buy(ann, "heavy_helmet", "legendary")));
     locker.marks(200);
     when(loot.roll(ann, 1, "epic", "heavy_helmet")).thenReturn(new DungeonLoot.Rolled(null, "nope"));
-    assertEquals("§cnope", r.buy(ann, "heavy_helmet", "epic"));
+    assertEquals("nope", Said.plain(r.buy(ann, "heavy_helmet", "epic")));
     when(loot.roll(ann, 1, "epic", "heavy_helmet")).thenReturn(new DungeonLoot.Rolled(sword, null));
     when(lockers.saveLocker(ann, locker)).thenReturn(false);
     locker.put("id", new byte[] {1});
-    assertTrue(r.buy(ann, "heavy_helmet", "epic").contains("no marks were spent"));
+    assertTrue(r.buy(ann, "heavy_helmet", "epic").plain().contains("no marks were spent"));
     assertNull(locker.item("id"));
     when(lockers.saveLocker(ann, locker)).thenReturn(true);
     assertEquals(200, locker.marks());
     when(lockers.locker(ann)).thenReturn(null);
-    assertEquals("§cThat can't be bought.", r.buy(ann, "heavy_helmet", "rare"));
+    assertEquals("That can't be bought.", Said.plain(r.buy(ann, "heavy_helmet", "rare")));
     rules = null;
     assertEquals(List.of(), r.offers(ann));
-    assertEquals("§cThat can't be bought.", r.buy(ann, "heavy_helmet", "rare"));
+    assertEquals("That can't be bought.", Said.plain(r.buy(ann, "heavy_helmet", "rare")));
     rules = new RewardRules(Map.of(), 0, 0, 3, 0, Map.of(), Map.of(), 1, "t", "jewellery");
     assertEquals(List.of(), r.offers(ann), "no prices: no shop");
   }
@@ -290,24 +291,24 @@ public class RewardsTest {
     ItemStack socketed = mock(ItemStack.class);
     DungeonRewards r = rewards(new Random(1));
     when(loot.socket(ann, sword, gem)).thenReturn(new LootForge.Socketed(LootForge.Socketing.NO_FIT, null));
-    assertTrue(r.socket(ann, "g", "i").contains("doesn't fit"));
+    assertTrue(r.socket(ann, "g", "i").plain().contains("doesn't fit"));
     assertNotNull(locker.item("g"));
     when(loot.socket(ann, sword, gem)).thenReturn(new LootForge.Socketed(LootForge.Socketing.DONE, socketed));
-    assertEquals("§aThe gem is socketed.", r.socket(ann, "g", "i"));
+    assertEquals("The gem is socketed.", Said.plain(r.socket(ann, "g", "i")));
     verify(lockers).replace(locker, "i", socketed);
     assertNull(locker.item("g"), "the gem is used up");
     locker.put("g", new byte[] {1});
     when(loot.socket(ann, sword, gem)).thenReturn(new LootForge.Socketed(LootForge.Socketing.BROKE, null));
-    assertEquals("§cThe gem broke. The item is unharmed.", r.socket(ann, "g", "i"));
+    assertEquals("The gem broke. The item is unharmed.", Said.plain(r.socket(ann, "g", "i")));
     assertNull(locker.item("g"));
-    assertEquals("§cThat gem or item is gone.", r.socket(ann, "g", "i"));
-    assertEquals("§cThat gem or item is gone.", r.socket(ann, "i", "x"));
+    assertEquals("That gem or item is gone.", Said.plain(r.socket(ann, "g", "i")));
+    assertEquals("That gem or item is gone.", Said.plain(r.socket(ann, "i", "x")));
     locker.put("g", new byte[] {1});
     locker.assign(0, 0, "i");
     locker.wear(0, Map.of(), 1);
-    assertEquals("§cTake the worn loadout off first.", r.socket(ann, "g", "i"));
+    assertEquals("Take the worn loadout off first.", Said.plain(r.socket(ann, "g", "i")));
     when(lockers.locker(ann)).thenReturn(null);
-    assertEquals("§cThat gem or item is gone.", r.socket(ann, "g", "i"));
+    assertEquals("That gem or item is gone.", Said.plain(r.socket(ann, "g", "i")));
   }
 
   @Test
@@ -319,28 +320,28 @@ public class RewardsTest {
     assertEquals(List.of(), r.parts(ann, "a", "b"));
     locker.put("a", new byte[] {1});
     assertEquals(List.of(), r.parts(ann, "a", "b"));
-    assertEquals("§cThat gun is gone.", r.trade(ann, "a", "b", "stock"));
+    assertEquals("That gun is gone.", Said.plain(r.trade(ann, "a", "b", "stock")));
     locker.put("b", new byte[] {2});
     when(lockers.show(locker, "a")).thenReturn(sword);
     when(lockers.show(locker, "b")).thenReturn(gem);
     when(guns.trades(sword, gem)).thenReturn(List.of(new GunLoot.Trade("stock", "x", "y")));
     assertEquals(List.of(new LockerExtras.Part("stock", "x", "y")), r.parts(ann, "a", "b"));
-    assertEquals("§cThose parts don't work together.", r.trade(ann, "a", "b", "stock"));
+    assertEquals("Those parts don't work together.", Said.plain(r.trade(ann, "a", "b", "stock")));
     ItemStack first = mock(ItemStack.class);
     ItemStack second = mock(ItemStack.class);
     when(guns.trade(sword, gem, "stock")).thenReturn(new ItemStack[] {first, second});
-    assertEquals("§aThe guns traded parts: stock.", r.trade(ann, "a", "b", "stock"));
+    assertEquals("The guns traded parts: stock.", Said.plain(r.trade(ann, "a", "b", "stock")));
     verify(lockers).replace(locker, "a", first);
     verify(lockers).replace(locker, "b", second);
     when(lockers.saveLocker(ann, locker)).thenReturn(false);
-    assertTrue(r.trade(ann, "a", "b", "stock").contains("nothing changed"));
+    assertTrue(r.trade(ann, "a", "b", "stock").plain().contains("nothing changed"));
     verify(lockers).replace(locker, "a", sword);
     verify(lockers).replace(locker, "b", gem);
     locker.assign(0, 0, "b");
     locker.wear(0, Map.of(), 1);
-    assertEquals("§cTake the worn loadout off first.", r.trade(ann, "a", "b", "stock"));
+    assertEquals("Take the worn loadout off first.", Said.plain(r.trade(ann, "a", "b", "stock")));
     when(guns.trades(gem, sword)).thenReturn(List.of(new GunLoot.Trade("stock", "y", "x")));
-    assertEquals("§cTake the worn loadout off first.", r.trade(ann, "b", "a", "stock"));
+    assertEquals("Take the worn loadout off first.", Said.plain(r.trade(ann, "b", "a", "stock")));
     when(lockers.locker(ann)).thenReturn(null);
     assertEquals(List.of(), r.parts(ann, "a", "b"));
   }
@@ -378,7 +379,7 @@ public class RewardsTest {
     verify(log).warning("[dungeons] spoils: no item v.nothing");
     when(loot.item("v.nothing")).thenThrow(new IllegalStateException("a broken item plugin"));
     verify(lockers).saveLocker(ann, locker);
-    verify(ann).sendMessage("§eSpoils: §f70 Ignitium §7(yours when you leave the dungeon)");
+    verify(ann).sendMessage(Said.text("Spoils: 70 Ignitium (yours when you leave the dungeon)"));
     r.spoils(ann, "d", 1, run);
     verify(log, times(2)).warning("[dungeons] spoils: no item v.nothing");
     // nothing rolled: nothing saved or said
@@ -388,7 +389,7 @@ public class RewardsTest {
     // a failed save keeps them in memory for the next save that works, and says so
     when(lockers.saveLocker(ann, locker)).thenReturn(false);
     r.spoils(ann, "d", 1, run);
-    verify(ann).sendMessage("§cYour spoils could not be saved yet. Tell staff.");
+    verify(ann).sendMessage(Said.text("Your spoils could not be saved yet. Tell staff."));
     // no spoils set up, or no locker: nothing
     clearInvocations(lockers);
     rewards(doubles(0.5)).spoils(ann, "d", 1, run);
@@ -423,19 +424,19 @@ public class RewardsTest {
     r.feat(ann, "d", "hard", "golem", Moment.BOSS, run, List.of("Ann", "Bo")); // 0.1: a trophy
     verify(lockers).owe(eq(locker), any());
     verify(lockers).saveLocker(ann, locker);
-    verify(ann).sendMessage("§6✦ A trophy: Golem Trophy! §7It waits for you outside the dungeon.");
+    verify(ann).sendMessage(Said.text("A trophy: Golem Trophy! It waits for you outside the dungeon."));
     // the vault: a skin the player lacks (Frost is theirs already)
     when(ann.hasPermission("skin.frost")).thenReturn(true);
     r.feat(ann, "d", "hard", "golem", Moment.VAULT, run, List.of("Ann"));
     assertEquals(List.of("lp user Ann permission set skin.glacial true"), console);
-    verify(ann).sendMessage("§d✦ You unlocked the Glacial skin! §7Use it on your own gear in /armourshop.");
+    verify(ann).sendMessage(Said.text("You unlocked the Glacial skin! Use it on your own gear in /armourshop."));
     new DungeonRewards(loot, lockers, () -> rules, doubles(0.9), now::get, ZoneId.of("UTC"), () -> null, log)
         .cosmetics(() -> c, console::add).feat(ann, "d", "hard", "golem", Moment.VAULT, run, List.of("Ann"));
     assertEquals(1, console.size(), "a roll that misses unlocks nothing");
     new DungeonRewards(loot, lockers, () -> rules, doubles(0.1), now::get, ZoneId.of("UTC"), () -> null, log)
         .cosmetics(() -> c, cmd -> false).feat(ann, "d", "hard", "golem", Moment.VAULT, run, List.of("Ann"));
     verify(log).warning("[dungeons] the skin unlock failed: lp user Ann permission set skin.glacial true");
-    verify(ann).sendMessage("§cYou earned the Glacial skin, but it could not be unlocked. Tell staff.");
+    verify(ann).sendMessage(Said.text("You earned the Glacial skin, but it could not be unlocked. Tell staff."));
     when(ann.hasPermission("skin.glacial")).thenReturn(true);
     r.feat(ann, "d", "hard", "golem", Moment.VAULT, run, List.of("Ann"));
     assertEquals(1, console.size(), "every skin is theirs: nothing more");
@@ -451,7 +452,7 @@ public class RewardsTest {
     doReturn(skull).when(loot).item("v.skull");
     when(lockers.saveLocker(ann, locker)).thenReturn(false);
     r2.feat(ann, "d", "hard", "golem", Moment.BOSS, run, List.of("Ann"));
-    verify(ann).sendMessage("§cYour trophy could not be saved yet. Tell staff.");
+    verify(ann).sendMessage(Said.text("Your trophy could not be saved yet. Tell staff."));
     // none set up, or no locker: nothing
     rewards(doubles(0.0)).feat(ann, "d", "hard", "golem", Moment.BOSS, run, List.of("Ann"));
     when(lockers.locker(ann)).thenReturn(null);
@@ -473,7 +474,7 @@ public class RewardsTest {
     when(ann.getName()).thenReturn("Ann");
     locker.lastRun(run.toString(), true);
     r.feat(ann, "d", "hard", "golem", Moment.BOSS, run, List.of("Ann")); // kill 1: the banner; bust and head miss
-    verify(ann).sendMessage("§6✦ Your first win here earns a trophy: Golem Banner! §7It waits for you outside the dungeon.");
+    verify(ann).sendMessage(Said.text("Your first win here earns a trophy: Golem Banner! It waits for you outside the dungeon."));
     assertEquals(java.util.Set.of("v.banner"), locker.firstTrophies());
     assertEquals(1, locker.trophyMisses("v.bust"));
     r.feat(ann, "d", "hard", "golem", Moment.BOSS, run, List.of("Ann")); // kill 2: nothing, but the miss is saved
@@ -481,10 +482,10 @@ public class RewardsTest {
     verify(lockers, times(2)).saveLocker(ann, locker);
     assertEquals(2, locker.trophyMisses("v.bust"));
     r.feat(ann, "d", "hard", "golem", Moment.BOSS, run, List.of("Ann")); // kill 3: the bust is certain
-    verify(ann).sendMessage("§6✦ A trophy: Golem Bust! §7It waits for you outside the dungeon.");
+    verify(ann).sendMessage(Said.text("A trophy: Golem Bust! It waits for you outside the dungeon."));
     assertEquals(0, locker.trophyMisses("v.bust"), "the count starts again");
     r.feat(ann, "d", "hard", "golem", Moment.BOSS, run, List.of("Ann")); // kill 4: bust misses (0.9), head hits (0.1)
-    verify(ann).sendMessage("§6✦ A trophy: Golem Head! §7It waits for you outside the dungeon.");
+    verify(ann).sendMessage(Said.text("A trophy: Golem Head! It waits for you outside the dungeon."));
     assertEquals(1, locker.trophyMisses("v.bust"));
     verify(lockers, times(3)).owe(eq(locker), any());
     // a first-win trophy whose item is missing is not recorded, so a later win gives it
@@ -591,8 +592,7 @@ public class RewardsTest {
     verify(lockers).file(locker, sword);
     assertEquals(5, locker.marks());
     assertEquals(1, locker.weekRuns("delve"));
-    verify(ann).sendActionBar(net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection()
-        .deserialize("§b+5 dungeon marks §7(5 in your locker)"));
+    verify(ann).sendActionBar(Said.text("+5 dungeon marks (5 in your locker)"));
     // a second find of the same run: rolls as the run did, counts it no more
     RunRewards.Find again = r.find(ann, "delve", 1, Moment.BOSS, run, 1);
     r.deliver(ann, again, "delve", 1, run, 1, false);
@@ -604,7 +604,7 @@ public class RewardsTest {
     assertEquals("2 dungeon marks", marks.label());
     assertFalse(marks.counts());
     r.find(ann, "delve", 1, Moment.ELITE, run2, 1);
-    verify(ann, times(1)).sendMessage(startsWith("§7You have had this week's loot from this dungeon"));
+    verify(ann, times(1)).sendMessage(Said.starts("You have had this week's loot from this dungeon"));
     assertEquals(3, locker.weekRuns("delve"));
     assertEquals(run2.toString(), locker.lastRun());
     assertFalse(locker.lastRunRewarded());
@@ -612,14 +612,14 @@ public class RewardsTest {
     locker.weekMarks(60);
     clearInvocations(ann);
     r.deliver(ann, marks, "delve", 1, run2, 1, false);
-    verify(ann, never()).sendMessage(startsWith("§b+"));
+    verify(ann, never()).sendMessage(Said.starts("+"));
     int before = locker.marks();
     r.deliver(ann, marks, "delve", 1, UUID.randomUUID(), 1, true);
     assertEquals(before + 2, locker.marks());
     // a save that fails keeps it all in memory and says so
     when(lockers.saveLocker(ann, locker)).thenReturn(false);
     r.deliver(ann, f, "delve", 1, run, 1, false);
-    verify(ann).sendMessage("§cYour finds could not be saved yet. Tell staff.");
+    verify(ann).sendMessage(Said.text("Your finds could not be saved yet. Tell staff."));
     when(lockers.saveLocker(ann, locker)).thenReturn(true);
     // an item that can't be read changes nothing
     when(lockers.decode(any())).thenThrow(new IllegalStateException("bad bytes"));

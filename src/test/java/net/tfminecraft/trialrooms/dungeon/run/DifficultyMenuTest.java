@@ -15,6 +15,7 @@ import org.mockbukkit.mockbukkit.MockBukkit;
 import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
+import net.tfminecraft.trialrooms.Said;
 import net.tfminecraft.trialrooms.dungeon.generator.DungeonRecipe;
 import net.tfminecraft.trialrooms.dungeon.load.RecipeLoader;
 import net.tfminecraft.trialrooms.dungeon.template.RoomType;
@@ -64,7 +65,7 @@ class DifficultyMenuTest {
     m.click(m.slot(0), false);
     server.getScheduler().performOneTick();
     verify(runs, never()).useGate(any(), any(), any());
-    assertEquals("§cYou are no longer at the gate.", ann.nextMessage());
+    assertEquals("You are no longer at the gate.", Said.next(ann));
     when(gates.at(any())).thenReturn(gate);
     ann.teleport(new org.bukkit.Location(server.addSimpleWorld("other"), 2, 2, 5));
     assertFalse(m.stillAtGate(), "another world");
@@ -103,7 +104,7 @@ class DifficultyMenuTest {
     assertFalse(text(m.getInventory().getItem(11)).contains("health"), "plain enemies: no line");
 
     m.click(13, false);
-    assertEquals("§cHard is not open for you yet.", ann.nextMessage());
+    assertEquals("Hard is not open for you yet.", Said.next(ann));
     m.click(4, false); // nothing there
     m.click(11, false);
     verify(runs, never()).useGate(any(), any(), any());

@@ -17,10 +17,12 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
+import net.tfminecraft.trialrooms.Texts;
 import net.tfminecraft.trialrooms.dungeon.event.EventKind;
 import net.tfminecraft.trialrooms.dungeon.event.EventKit;
 import net.tfminecraft.trialrooms.dungeon.event.RuneSequence;
 import net.tfminecraft.trialrooms.dungeon.run.RunManager.ActiveRun;
+import net.tfminecraft.tlibs.feedback.Message;
 
 /**
  * Room events: cold braziers to light, a room to hold, rune stones to touch in order. An event
@@ -121,17 +123,15 @@ final class Events {
                 fights.start(ar, room);
                 enc = ar.encounters.get(room);
                 ev.nextGroupMs = now + kit.everySeconds() * 500L; // the first group comes sooner
-                runs.tellRoom(ar, room, "§bThe braziers in this room are cold. §7Enemies keep coming until all "
-                        + ev.props.size() + " burn: right-click one and stay beside it to light it.");
+                runs.tellRoom(ar, room, Texts.info("event.braziers", "count", ev.props.size()));
             }
             case ENDURE -> {
                 spawnAt(ev, points, List.of());
                 enc = fights.startHeld(ar, room, "hold out");
                 ev.startMs = now;
                 ev.endsMs = now + kit.endureSeconds() * 1000L;
-                ev.bar = BossBar.bossBar(Component.text("Hold out"), 1f, BossBar.Color.BLUE, BossBar.Overlay.PROGRESS);
-                runs.tellRoom(ar, room, "§bThe ice seals the doors. §7Hold out for " + kit.endureSeconds()
-                        + " seconds.");
+                ev.bar = BossBar.bossBar(Texts.part("bar.hold-out", "seconds", kit.endureSeconds()), 1f, BossBar.Color.BLUE, BossBar.Overlay.PROGRESS);
+                runs.tellRoom(ar, room, Texts.info("event.endure", "seconds", kit.endureSeconds()));
                 group(ar, ev, enc, kit.budget() * 1.5);
                 ev.nextGroupMs = now + kit.everySeconds() * 1000L;
             }
@@ -143,8 +143,7 @@ final class Events {
                 ev.showStep = 0;
                 ev.pause = 4; // two seconds to look round before the first stone lights
                 ev.lastTouchMs = now;
-                runs.tellRoom(ar, room, "§bRune stones: §7watch the order they light up, then"
-                        + " right-click them in that order. A wrong stone brings enemies.");
+                runs.tellRoom(ar, room, Texts.info("event.runes"));
             }
         }
         enc.hold = () -> !ev.done;
@@ -240,7 +239,7 @@ final class Events {
             }
             long ms = ev.lightingMs.merge(e.getKey(), RunManager.STEP_MS, Long::sum);
             if (ms < need) {
-                runs.bars.show(p, "Lighting the brazier", (double) ms / need, BossBar.Color.YELLOW, now);
+                runs.bars.show(p, Texts.part("bar.brazier"), (double) ms / need, BossBar.Color.YELLOW, now);
                 p.playSound(p.getLocation(), "minecraft:item.flintandsteel.use", 0.6f, 1f);
                 continue;
             }
@@ -257,11 +256,10 @@ final class Events {
                 q.spawnParticle(Particle.SOUL_FIRE_FLAME, b[0] + 0.5, b[1] + 1, b[2] + 0.5, 30, 0.4, 0.6, 0.4, 0.02);
             }
             if (burning < ev.lit.length) {
-                runs.tellRoom(ar, ev.room, "§b" + p.getName() + " lights a brazier. §7(" + burning + " of "
-                        + ev.lit.length + ")");
+                runs.tellRoom(ar, ev.room, Texts.info("event.brazier-lit", "player", p.getName(), "lit", burning, "count", ev.lit.length));
             } else {
                 ev.done = true;
-                runs.tellRoom(ar, ev.room, "§bThe last brazier is lit: no more enemies will come.");
+                runs.tellRoom(ar, ev.room, Texts.success("event.braziers-done"));
                 runs.event(ar, "room " + ev.room + " braziers all lit");
             }
         }
@@ -277,12 +275,12 @@ final class Events {
             for (Player p : runs.online(ar)) {
                 p.playSound(p.getLocation(), "minecraft:block.glass.break", 1f, 0.6f);
             }
-            runs.tellRoom(ar, ev.room, "§bRoom held: §7no more enemies will come.");
+            runs.tellRoom(ar, ev.room, Texts.success("event.endure-done"));
             runs.event(ar, "room " + ev.room + " held out");
             return;
         }
         ev.bar.progress((float) Math.max(0, Math.min(1, (double) left / (ev.endsMs - ev.startMs))));
-        ev.bar.name(Component.text("Hold out: " + (left + 999) / 1000 + "s"));
+        ev.bar.name(Texts.part("bar.hold-out", "seconds", (left + 999) / 1000));
         for (Player p : runs.online(ar)) {
             p.showBossBar(ev.bar); // the doors are shut: the party is in the room
         }
@@ -320,11 +318,11 @@ final class Events {
             return;
         }
         if (now - ev.lastTouchMs >= REPLAY_SECONDS * 1000L) {
-            show(ar, ev, "§7The stones light their order again.");
+            show(ar, ev, Texts.info("event.runes-again"));
         }
     }
 
-    private void show(ActiveRun ar, RoomEvent ev, String message) {
+    private void show(ActiveRun ar, RoomEvent ev, Message message) {
         ev.runes.restart();
         ev.showStep = 0;
         runs.tellRoom(ar, ev.room, message);
@@ -391,7 +389,7 @@ final class Events {
                     p.playSound(p.getLocation(), "minecraft:block.note_block.didgeridoo", 1f, 0.5f);
                 }
                 group(ar, ev, ar.encounters.get(ev.room), ar.kit.events().budget());
-                show(ar, ev, "§cWrong stone: enemies come. §7Watch the order again.");
+                show(ar, ev, Texts.warning("event.runes-wrong"));
                 ev.pause = 4; // two seconds before it starts
             }
             default -> {
@@ -402,7 +400,7 @@ final class Events {
                 for (Player p : runs.online(ar)) {
                     p.playSound(p.getLocation(), "minecraft:block.amethyst_block.resonate", 1f, 1.2f);
                 }
-                runs.tellRoom(ar, ev.room, "§bStones solved. §7The way is open.");
+                runs.tellRoom(ar, ev.room, Texts.success("event.runes-done"));
                 runs.event(ar, "room " + ev.room + " runes solved");
             }
         }

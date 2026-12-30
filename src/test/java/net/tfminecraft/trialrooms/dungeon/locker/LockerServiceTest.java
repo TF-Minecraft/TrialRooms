@@ -1,5 +1,6 @@
 package net.tfminecraft.trialrooms.dungeon.locker;
 
+import net.tfminecraft.trialrooms.Said;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.nio.ByteBuffer;
@@ -208,7 +209,7 @@ class LockerServiceTest {
     assertNull(lockers.add(ann, new ItemStack(Material.STONE)), "adding fails the same way");
     assertEquals(2, l.items().size());
     assertFalse(lockers.saveLocker(ann, l));
-    assertTrue(ann.nextMessage().contains("could not be saved"));
+    assertTrue(Said.next(ann).contains("could not be saved"));
     Files.delete(tmp);
     assertEquals(LockerService.Result.DONE, lockers.wear(ann, 0));
     Files.createDirectories(tmp);
@@ -268,10 +269,10 @@ class LockerServiceTest {
     assertEquals(before + 1, saves, "a part went in: the player's file is saved");
     assertEquals(64, ann.getInventory().getItem(0).getAmount());
     assertEquals(26, codec.decode(l.owed().getFirst()).getAmount());
-    assertTrue(ann.nextMessage().contains("1 stacks still wait for you"));
+    assertTrue(Said.next(ann).contains("1 stacks still wait for you"));
     lockers.settle(ann, false);
     assertEquals(before + 1, saves, "nothing went in: nothing written");
-    assertTrue(ann.nextMessage().contains("1 stacks still wait for you"));
+    assertTrue(Said.next(ann).contains("1 stacks still wait for you"));
   }
 
   @Test
@@ -284,18 +285,18 @@ class LockerServiceTest {
       ann.getInventory().setItem(i, new ItemStack(Material.COBBLESTONE, 64));
     }
     assertEquals(LockerService.Result.DONE, lockers.takeOff(ann));
-    assertTrue(ann.nextMessage().contains("found no room"));
+    assertTrue(Said.next(ann).contains("found no room"));
     Locker l = lockers.locker(ann);
     assertEquals(1, l.owed().size());
     assertEquals(2, l.items().size(), "lost copies are still in the locker");
     lockers.settle(ann, false);
     assertEquals(1, l.owed().size(), "still no room");
-    assertTrue(ann.nextMessage().contains("1 stacks still wait for you"));
+    assertTrue(Said.next(ann).contains("1 stacks still wait for you"));
     ann.getInventory().setItem(3, null);
     lockers.settle(ann, false);
     assertTrue(l.owed().isEmpty());
     assertEquals("own sword", name(ann.getInventory().getItem(3)));
-    assertTrue(ann.nextMessage().contains("are in your inventory"));
+    assertTrue(Said.next(ann).contains("are in your bags"));
   }
 
   @Test

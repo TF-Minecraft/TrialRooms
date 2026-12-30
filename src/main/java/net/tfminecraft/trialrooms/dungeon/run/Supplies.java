@@ -18,6 +18,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
 import net.kyori.adventure.bossbar.BossBar;
+import net.tfminecraft.trialrooms.Texts;
 import net.tfminecraft.trialrooms.dungeon.locker.LockerService;
 import net.tfminecraft.trialrooms.dungeon.run.DungeonRun.Member;
 import net.tfminecraft.trialrooms.dungeon.run.DungeonRun.Status;
@@ -91,12 +92,11 @@ final class Supplies {
                 ar.supplied.add(p.getUniqueId());
             }
             if (n > 0) {
-                p.sendMessage("§6Your supply pouch: " + n + " supplies. §7Right-click one to use it.");
+                Texts.info("supplies.pouch", "count", n).send(p);
             } else if (n == 0) {
-                p.sendMessage("§7Your supply pouch is empty. Nothing heals on its own here: buy and pack supplies"
-                        + " in the locker (/tr dungeon supplies).");
+                Texts.warning("supplies.pouch-empty").send(p);
             } else {
-                RunManager.notice(p, "§cYour supplies could not be taken out of the locker; tell staff if this keeps happening.");
+                RunManager.notice(p, Texts.error("supplies.not-taken"));
             }
         }
     }
@@ -108,22 +108,22 @@ final class Supplies {
         Supply s = settings().supply(SupplyItems.idOf(item));
         ActiveRun ar = runs.runOf(p);
         if (s == null) {
-            RunManager.notice(p, "§7This supply is no longer used in dungeons.");
+            RunManager.notice(p, Texts.denied("supplies.retired"));
             return;
         }
         if (ar == null || !runs.inDungeonWorld(p) || ar.run.state() != DungeonRun.State.RUNNING) {
-            RunManager.notice(p, "§7Supplies only work in a dungeon run.");
+            RunManager.notice(p, Texts.denied("supplies.not-running"));
             return;
         }
         Member m = ar.run.member(p.getUniqueId());
         if (m.status() != Status.ALIVE) {
-            RunManager.notice(p, "§7You can't use supplies now.");
+            RunManager.notice(p, Texts.denied("supplies.not-now"));
             return;
         }
         long now = clock.getAsLong();
         long free = cooldowns.getOrDefault(p.getUniqueId(), Map.of()).getOrDefault(s.use(), 0L);
         if (now < free) {
-            RunManager.notice(p, "§7Wait " + (free - now + 999) / 1000 + "s before using another like it.");
+            RunManager.notice(p, Texts.denied("supplies.cooldown", "seconds", (free - now + 999) / 1000));
             return;
         }
         if (!apply(ar, p, s, now)) {
@@ -141,7 +141,7 @@ final class Supplies {
         switch (s.use()) {
             case HEALTH -> {
                 if (p.getHealth() >= max) {
-                    RunManager.notice(p, "§7You are not hurt.");
+                    RunManager.notice(p, Texts.denied("supplies.not-hurt"));
                     return false;
                 }
                 p.setHealth(Math.min(max, p.getHealth() + max * s.amount()));
@@ -150,12 +150,12 @@ final class Supplies {
             }
             case MANA -> {
                 if (mana == null) {
-                    RunManager.notice(p, "§7There is no mana to restore here.");
+                    RunManager.notice(p, Texts.denied("supplies.no-mana"));
                     return false;
                 }
                 double full = mana.max(p);
                 if (mana.mana(p) >= full) {
-                    RunManager.notice(p, "§7Your mana is full.");
+                    RunManager.notice(p, Texts.denied("supplies.mana-full"));
                     return false;
                 }
                 mana.add(p, full * s.amount());
@@ -165,38 +165,37 @@ final class Supplies {
             case BANDAGE -> {
                 int room = ar.run.member(p.getUniqueId()).room();
                 if (bandages.containsKey(p.getUniqueId())) {
-                    RunManager.notice(p, "§7Your bandage is already at work.");
+                    RunManager.notice(p, Texts.denied("supplies.bandage-busy"));
                     return false;
                 }
                 if (room >= 0 && ar.run.room(room) == DungeonRun.Room.ACTIVE) {
-                    RunManager.notice(p, "§7There is no time to bind wounds in a fight.");
+                    RunManager.notice(p, Texts.denied("supplies.bandage-fight"));
                     return false;
                 }
                 if (p.getHealth() >= max) {
-                    RunManager.notice(p, "§7You are not hurt.");
+                    RunManager.notice(p, Texts.denied("supplies.not-hurt"));
                     return false;
                 }
                 long steps = Math.max(1, s.seconds() * 1000L / RunManager.STEP_MS);
                 bandages.put(p.getUniqueId(), new Bandage(max * s.amount() / steps, now + steps * RunManager.STEP_MS));
-                RunManager.notice(p, "§aYou bind your wounds. §7Taking damage stops it.");
+                RunManager.notice(p, Texts.info("supplies.bandage"));
                 return true;
             }
             case REVIVE -> {
                 Player down = nearestDowned(ar, p, s.radius());
                 if (down == null) {
-                    RunManager.notice(p, "§7No downed ally within " + (int) s.radius() + " blocks.");
+                    RunManager.notice(p, Texts.denied("supplies.nobody-down", "blocks", (int) s.radius()));
                     return false;
                 }
                 return runs.reviveNow(ar, p, down, s.name());
             }
             default -> { // WARD
                 if (wards.containsKey(p.getUniqueId())) {
-                    RunManager.notice(p, "§7You are already warded.");
+                    RunManager.notice(p, Texts.denied("supplies.warded-already"));
                     return false;
                 }
                 wards.put(p.getUniqueId(), new Ward(s.name(), s.potions(), s.auras()));
-                RunManager.notice(p, "§bYou drink the " + s.name() + ". §7It stops the next slowing or freezing effect"
-                        + " until your next fight is over.");
+                RunManager.notice(p, Texts.info("supplies.warded", "name", s.name()));
                 return true;
             }
         }
@@ -254,7 +253,7 @@ final class Supplies {
         long needed = settings().campfireSeconds() * 1000L;
         long done = resting.merge(id, RunManager.STEP_MS, Long::sum);
         if (done < needed) {
-            bars.show(p, "Resting by the fire", (double) done / needed, BossBar.Color.YELLOW, now);
+            bars.show(p, Texts.part("bar.resting"), (double) done / needed, BossBar.Color.YELLOW, now);
             return;
         }
         resting.remove(id);
@@ -264,8 +263,7 @@ final class Supplies {
         if (mana != null) {
             mana.add(p, mana.max(p) * share);
         }
-        RunManager.notice(p, "§6You rest by the fire. §7" + (share >= 1 ? "Health and mana restored."
-                : (int) Math.round(share * 100) + "% of your health and mana restored.") + " You can rest here once per run.");
+        RunManager.notice(p, Texts.info(share >= 1 ? "supplies.rested" : "supplies.rested-part", "percent", Math.round(share * 100)));
     }
 
     private boolean byFire(ActiveRun ar, int room, Player p) {
@@ -280,7 +278,7 @@ final class Supplies {
     /** A player took damage: a bandage at work stops. */
     void hurt(Player p) {
         if (bandages.remove(p.getUniqueId()) != null) {
-            RunManager.notice(p, "§cThe blow tears your bandage loose.");
+            RunManager.notice(p, Texts.warning("supplies.bandage-torn"));
         }
     }
 
@@ -300,7 +298,7 @@ final class Supplies {
             return false;
         }
         wards.remove(p.getUniqueId());
-        RunManager.notice(p, "§bYour " + w.name() + " wards it off.");
+        RunManager.notice(p, Texts.info("supplies.ward-used", "name", w.name()));
         return true;
     }
 
@@ -314,14 +312,14 @@ final class Supplies {
             }
         }
         if (type != RoomType.BOSS) {
-            drop(ar, big ? settings().eliteDrop() : settings().fightDrop(), "in the fight's aftermath");
+            drop(ar, big ? settings().eliteDrop() : settings().fightDrop(), Texts.word("supplies.after-fight"));
         }
     }
 
     /** A player steps into a treasure room for the first time: they may find a supply there. */
     void treasure(ActiveRun ar, Player p, int room) {
         if (ar.treasureSearched.add(room + ":" + p.getUniqueId())) {
-            drop(ar, List.of(p), settings().treasureDrop(), "in the treasure room");
+            drop(ar, List.of(p), settings().treasureDrop(), Texts.word("supplies.in-treasure"));
         }
     }
 
@@ -346,7 +344,7 @@ final class Supplies {
             }
             Supply s = pool.get(Math.min(pool.size() - 1, (int) (random.getAsDouble() * pool.size())));
             lockers().giveSupply(p, s, 1);
-            RunManager.notice(p, "§6You find a " + s.name() + " " + where + ".");
+            RunManager.notice(p, Texts.reward("supplies.found", "name", s.name(), "where", where));
         }
     }
 

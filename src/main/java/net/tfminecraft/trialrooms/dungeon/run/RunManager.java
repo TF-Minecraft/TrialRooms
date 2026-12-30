@@ -37,6 +37,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.tfminecraft.trialrooms.Texts;
 import net.tfminecraft.trialrooms.dungeon.DungeonModule;
 import net.tfminecraft.trialrooms.dungeon.event.EventKind;
 import net.tfminecraft.trialrooms.dungeon.fight.BossDef;
@@ -50,6 +51,8 @@ import net.tfminecraft.trialrooms.dungeon.run.DungeonRun.Status;
 import net.tfminecraft.trialrooms.dungeon.template.Doorway;
 import net.tfminecraft.trialrooms.dungeon.template.RoomType;
 import net.tfminecraft.trialrooms.dungeon.world.LayoutPlacer;
+import net.tfminecraft.tlibs.feedback.Message;
+import net.tfminecraft.tlibs.feedback.Channel;
 
 /**
  * Runs dungeons: opens gates, takes keys, builds layouts, moves players in and out, and drives
@@ -287,7 +290,7 @@ public final class RunManager {
             task.cancel();
         }
         for (ActiveRun ar : new ArrayList<>(runs.values())) {
-            end(ar, true, true, "§cThe server is restarting, so the run ends here. Your key is returned and nothing you found is lost.");
+            end(ar, true, true, Texts.warning("run.restart"));
         }
         bars.hideOlder(Long.MAX_VALUE); // no tick will take them down any more
         clocks.hideOlder(Long.MAX_VALUE);
@@ -395,9 +398,9 @@ public final class RunManager {
     public void claim(Player p) {
         var l = lockers == null ? null : lockers.locker(p);
         if (l == null || l.owed().isEmpty()) {
-            p.sendMessage("§7Nothing is waiting for you.");
+            Texts.info("finds.none-waiting").send(p);
         } else if (inDungeonWorld(p)) {
-            p.sendMessage("§7What waits for you comes once you are out of the dungeon.");
+            Texts.info("finds.wait-outside").send(p);
         } else {
             sweep(p);
         }
@@ -518,15 +521,20 @@ public final class RunManager {
             return false;
         }
         GateStore.Gate gate = askedName.get(p.getUniqueId()).gate();
+        if (text.trim().equalsIgnoreCase("cancel")) {
+            askedName.remove(p.getUniqueId());
+            Texts.info("party.cancelled").send(p);
+            return true;
+        }
         String name = partyName(text);
         if (name == null) {
-            p.sendMessage("§cA party name has 3 to 24 letters, numbers and spaces. Type another.");
+            Texts.error("party.bad-name").send(p);
             return true;
         }
         askedName.remove(p.getUniqueId());
         named.put(p.getUniqueId(), new Named(name, clock.getAsLong()));
         records.lastName(p.getUniqueId(), name);
-        p.sendMessage("§7Your party goes on the boards as §f" + name + "§7.");
+        Texts.info("party.named", "name", name).send(p);
         useGate(p, gate);
         return true;
     }
@@ -540,14 +548,9 @@ public final class RunManager {
             return false;
         }
         askedName.put(p.getUniqueId(), new Asked(gate, clock.getAsLong()));
-        Component ask = Component.text("Name your party for the leaderboards: type it in chat.", NamedTextColor.GOLD);
         String last = records.lastName(p.getUniqueId());
-        if (last != null) {
-            ask = ask.append(Component.text(" [" + last + "]", NamedTextColor.AQUA)
-                    .clickEvent(ClickEvent.runCommand("/tr dungeon name " + last))
-                    .hoverEvent(HoverEvent.showText(Component.text("Use your last name again"))));
-        }
-        p.sendMessage(ask);
+        Texts.prompt("party.ask", "last", last == null ? Component.empty()
+                : Texts.button("party.last", "/tr dungeon name " + last, "name", last)).send(p);
         return true;
     }
 
@@ -556,7 +559,7 @@ public final class RunManager {
         if (settings().open()) {
             return false;
         }
-        p.sendMessage("§cThe gate is sealed for now.");
+        Texts.error("gate.sealed").send(p);
         return true;
     }
 
@@ -608,45 +611,43 @@ public final class RunManager {
             boolean checkOpen) {
         RecipeLoader.Entry entry = module.recipes().get(recipeId);
         if (entry == null) {
-            p.sendMessage("§cThis gate leads nowhere (unknown dungeon " + recipeId + ").");
+            Texts.error("gate.nowhere", "dungeon", recipeId).send(p);
             return;
         }
         Difficulty difficulty = null;
         if (!entry.difficulties().isEmpty()) {
             difficulty = difficultyId == null ? entry.difficulties().getFirst() : entry.difficulty(difficultyId);
             if (difficulty == null) {
-                p.sendMessage("§cThis dungeon has no difficulty " + difficultyId + ".");
+                Texts.error("gate.no-difficulty", "difficulty", difficultyId).send(p);
                 return;
             }
             if (checkOpen && !unlocked(p, recipeId, difficulty)) {
-                p.sendMessage("§c" + difficulty.name() + " opens once you have won " + entry.difficulty(difficulty.needs()).name()
-                        + " here.");
+                Texts.error("gate.difficulty-locked", "difficulty", difficulty.name(), "needed", entry.difficulty(difficulty.needs()).name()).send(p);
                 return;
             }
         }
         if (inRun(p)) {
-            p.sendMessage("§cYou are already in a dungeon.");
+            Texts.error("gate.already-in").send(p);
             return;
         }
         if (characters.activeCharacterId(p) == null) {
-            p.sendMessage("§cPlay a character to enter a dungeon.");
+            Texts.error("gate.no-character").send(p);
             return;
         }
         UUID leader = characters.partyLeader(p);
         if (leader != null && !leader.equals(p.getUniqueId())) {
-            p.sendMessage("§cOnly your party leader can open the gate.");
+            Texts.error("gate.not-leader").send(p);
             return;
         }
         List<Player> group = gather(p, at);
         RunRules rules = entry.rules();
         if (group.size() < rules.minPlayers() || group.size() > rules.maxPlayers()) {
-            p.sendMessage("§cThis dungeon takes " + rules.minPlayers() + "-" + rules.maxPlayers()
-                    + " players; " + group.size() + " of your party are here.");
+            Texts.error("gate.party-size", "min", rules.minPlayers(), "max", rules.maxPlayers(), "here", group.size()).send(p);
             return;
         }
         boolean needsKey = useKey && !rules.keyPath().isBlank();
         if (needsKey && !keys.holds(p, rules.keyPath())) {
-            p.sendMessage("§cThe gate needs a key in your hand.");
+            Texts.error("gate.no-key").send(p);
             return;
         }
         // Parties already waiting go first: a newcomer joins the line even when a dungeon is free,
@@ -687,7 +688,7 @@ public final class RunManager {
             layout = module.generate(recipeId, seed);
             placer = module.placer(layout);
         } catch (RuntimeException e) {
-            leader.sendMessage("§cThe gate will not open: " + e.getMessage());
+            Texts.error("gate.broken", "problem", e.getMessage()).send(leader);
             return;
         }
         if (leader.getUniqueId().equals(heldFor)) {
@@ -697,7 +698,7 @@ public final class RunManager {
         for (Player m : group) {
             chosen.put(m.getUniqueId(), characters.activeCharacterId(m));
             starting.add(m.getUniqueId());
-            m.sendMessage("§7Opening the dungeon...");
+            Texts.info("gate.opening").send(m);
         }
         pendingStarts++;
         placer.place().whenComplete((arrival, error) -> {
@@ -706,7 +707,7 @@ public final class RunManager {
             if (error != null) {
                 placer.release();
                 plugin.getLogger().warning("[dungeons] a run of " + recipeId + " failed to build: " + error);
-                group.forEach(m -> m.sendMessage("§cThe dungeon failed to build. Try the gate again, and tell staff if it keeps failing."));
+                group.forEach(m -> Texts.error("gate.failed").send(m));
                 return;
             }
             if (ranked && !settings().open()) { // closed while it was built: before the key is taken
@@ -716,7 +717,7 @@ public final class RunManager {
             }
             if (!keyPath.isBlank() && (!leader.isOnline() || !keys.take(leader, keyPath))) {
                 placer.release();
-                group.forEach(m -> m.sendMessage("§cThe key is gone; the gate closes."));
+                group.forEach(m -> Texts.error("gate.key-gone").send(m));
                 return;
             }
             DungeonKit kit = module.kits().get(entry.kit());
@@ -773,29 +774,24 @@ public final class RunManager {
                     run.leave(m.getUniqueId());
                     byPlayer.remove(m.getUniqueId());
                     files.clearReturn(m.getUniqueId(), charId);
-                    m.sendMessage("§cYou couldn't be moved into the dungeon. Try the gate again.");
+                    Texts.error("gate.move-failed").send(m);
                     continue;
                 }
                 n++;
                 ar.party.put(m.getUniqueId(), net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
                         .plainText().serialize(m.displayName()));
-                m.sendMessage("§6You step through the gate. §7Shared lives: " + run.lives()
-                        + ". Leave at any time with /tr dungeon leave.");
+                Texts.info("run.entered", "lives", run.lives()).send(m);
                 if (difficulty != null) {
-                    m.sendMessage("§7Difficulty: §f" + difficulty.name() + "§7 (tier " + difficulty.tier() + ").");
+                    Texts.info("run.difficulty", "difficulty", difficulty.name(), "tier", difficulty.tier()).send(m);
                 }
-                for (String rule : difficulty == null ? List.<String>of() : difficulty.lootRules()) {
-                    m.sendMessage((rule.startsWith("Your worn") ? "§4" : "§7") + rule);
+                for (Message rule : difficulty == null ? List.<Message>of() : difficulty.lootRules()) {
+                    rule.send(m);
                 }
                 for (WeeklyAffix a : ar.affixes) {
-                    m.sendMessage("§5This week: " + a.title() + " §7(" + a.hint() + ")");
+                    Texts.info("run.week", "affix", a.title(), "hint", a.hint()).send(m);
                 }
                 if (lobby) {
-                    m.sendMessage(ar.gearAtRisk ? lobbyButtons().append(Component.text(" "))
-                            .append(Component.text("[Insure a piece]", NamedTextColor.AQUA)
-                                    .clickEvent(ClickEvent.runCommand("/tr dungeon insure"))
-                                    .hoverEvent(HoverEvent.showText(Component.text(
-                                            "Pay marks so one worn piece is spared if you fall")))) : lobbyButtons());
+                    lobbyButtons(ar.gearAtRisk).send(m);
                 }
             }
             ar.healthFactor = rules.healthFactor(n);
@@ -821,9 +817,7 @@ public final class RunManager {
             at = queue.size() - 1;
         }
         boolean full = runs.size() + pendingStarts >= settings().maxRuns();
-        leader.sendMessage((full ? "§eEvery dungeon is taken right now." : "§eOther parties are waiting for a dungeon.")
-                + " Your party is number " + (at + 1)
-                + " in line; you will be told when one is free. §7(/tr dungeon leave to stop waiting)");
+        Texts.info(full ? "queue.full" : "queue.behind-others", "place", at + 1).send(leader);
     }
 
     private int position(UUID leader) {
@@ -871,8 +865,7 @@ public final class RunManager {
             }
             heldFor = w.leader();
             heldUntilMs = clock.getAsLong() + settings().holdSeconds() * 1000L;
-            leader.sendMessage("§aA dungeon is free for your party: open the gate within " + settings().holdSeconds()
-                    + " seconds.");
+            Texts.success("queue.free", "seconds", settings().holdSeconds()).send(leader);
             leader.playSound(leader.getLocation(), "minecraft:block.note_block.bell", 1f, 1.2f);
             announcePlaces();
             return;
@@ -885,20 +878,20 @@ public final class RunManager {
             queue.add(0, new Waiting(heldFor, ""));
             heldFor = null;
         }
-        queue.forEach(w -> tell(w.leader(), "§cThe gate is sealed for now, so your party is no longer in line."));
+        queue.forEach(w -> tell(w.leader(), Texts.error("queue.sealed")));
         queue.clear();
     }
 
     private void announcePlaces() {
         for (int i = 0; i < queue.size(); i++) {
-            tell(queue.get(i).leader(), "§7Your party is now number " + (i + 1) + " in line for a dungeon.");
+            tell(queue.get(i).leader(), Texts.info("queue.moved", "place", (i + 1)));
         }
     }
 
-    private static void tell(UUID id, String message) {
+    private static void tell(UUID id, Message message) {
         Player p = Bukkit.getPlayer(id);
         if (p != null) {
-            p.sendMessage(message);
+            message.send(p);
         }
     }
 
@@ -907,7 +900,7 @@ public final class RunManager {
     void tick() {
         long now = clock.getAsLong();
         if (heldFor != null && now >= heldUntilMs) {
-            tell(heldFor, "§cThe dungeon held for your party was given to the next in line.");
+            tell(heldFor, Texts.warning("queue.missed"));
             heldFor = null;
         }
         offerNext();
@@ -950,17 +943,13 @@ public final class RunManager {
     private void showClock(ActiveRun ar, long now) {
         long took = now - ar.openedMs;
         long against = ar.partyBestMs > 0 ? ar.partyBestMs : ar.recordMs;
-        StringBuilder text = new StringBuilder("⌛ ").append(Records.time(took));
-        if (ar.partyBestMs > 0) {
-            text.append("  ·  your best ").append(Records.time(ar.partyBestMs));
-        }
-        if (ar.recordMs > 0) {
-            text.append("  ·  record ").append(Records.time(ar.recordMs));
-        }
+        Component text = Texts.part("bar.clock", "time", Records.time(took),
+                "best", ar.partyBestMs > 0 ? Texts.part("bar.clock-best", "time", Records.time(ar.partyBestMs)) : Component.empty(),
+                "record", ar.recordMs > 0 ? Texts.part("bar.clock-record", "time", Records.time(ar.recordMs)) : Component.empty());
         double progress = against > 0 ? (double) took / against : 0;
         BossBar.Color color = against <= 0 ? BossBar.Color.WHITE : took <= against ? BossBar.Color.GREEN : BossBar.Color.RED;
         for (Player p : online(ar)) {
-            clocks.show(p, text.toString(), progress, color, now);
+            clocks.show(p, text, progress, color, now);
         }
     }
 
@@ -1037,19 +1026,11 @@ public final class RunManager {
 
     // ------------------------------------------------------------------ the lobby
 
-    static Component lobbyButtons() {
-        return Component.text("Get ready in this room: ", NamedTextColor.GRAY)
-                .append(Component.text("[Locker]", NamedTextColor.GOLD)
-                        .clickEvent(ClickEvent.runCommand("/tr dungeon locker"))
-                        .hoverEvent(HoverEvent.showText(Component.text("Put on a loadout of dungeon items, or stay in your own gear"))))
-                .append(Component.text(" "))
-                .append(Component.text("[Supplies]", NamedTextColor.YELLOW)
-                        .clickEvent(ClickEvent.runCommand("/tr dungeon supplies"))
-                        .hoverEvent(HoverEvent.showText(Component.text("Buy and pack what you take along: nothing heals on its own here"))))
-                .append(Component.text(" "))
-                .append(Component.text("[Ready]", NamedTextColor.GREEN)
-                        .clickEvent(ClickEvent.runCommand("/tr dungeon ready"))
-                        .hoverEvent(HoverEvent.showText(Component.text("The doors open once everyone is ready"))));
+    static Message lobbyButtons(boolean insurance) {
+        return Texts.info("lobby.buttons", "locker", Texts.button("lobby.locker", "/tr dungeon locker"),
+                "supplies", Texts.button("lobby.supplies", "/tr dungeon supplies"),
+                "ready", Texts.button("lobby.ready", "/tr dungeon ready"),
+                "insure", insurance ? Texts.button("lobby.insure", "/tr dungeon insure") : Component.empty());
     }
 
     /** How many lobby times a lobby nobody readies waits before its doors open anyway. */
@@ -1073,10 +1054,10 @@ public final class RunManager {
             return;
         }
         long seconds = (ar.lobbyUntilMs - now + 999) / 1000;
-        String wait = ready > 0 ? "the doors open in " + seconds + "s"
-                : seconds <= 60 ? "the doors open by themselves in " + seconds + "s" : "click [Ready] when you are";
+        Component wait = Texts.part(ready > 0 ? "bar.doors-soon" : seconds <= 60 ? "bar.doors-alone" : "bar.click-ready",
+                "seconds", seconds);
         for (Player p : here) {
-            bars.show(p, "Ready " + ready + "/" + here.size() + "  ·  " + wait,
+            bars.show(p, Texts.part("bar.ready", "ready", ready, "here", here.size(), "wait", wait),
                     (double) ready / Math.max(1, here.size()), BossBar.Color.GREEN, now);
         }
     }
@@ -1094,13 +1075,13 @@ public final class RunManager {
         for (Player p : online(ar)) {
             p.playSound(p.getLocation(), "minecraft:block.iron_door.open", 1f, 1f);
         }
-        tell(ar, "§aThe doors are open.");
+        tell(ar, Texts.success("run.doors-open"));
     }
 
     private void handMaps(List<Player> here) {
         for (Player p : here) {
             if (!map.give(p)) {
-                notice(p, "§7No room in your pack for the dungeon map.");
+                notice(p, Texts.info("run.no-room-for-map"));
             }
         }
     }
@@ -1112,7 +1093,7 @@ public final class RunManager {
             return false;
         }
         if (ar.ready.add(p.getUniqueId())) {
-            notice(ar, "§7" + p.getName() + " is ready.");
+            notice(ar, Texts.info("run.one-ready", "player", p.getName()));
             // the first one ready starts the time for the rest
             ar.lobbyUntilMs = Math.min(ar.lobbyUntilMs, clock.getAsLong() + settings().lobbySeconds() * 1000L);
         }
@@ -1133,14 +1114,14 @@ public final class RunManager {
         RoomType type = ar.run.layout().rooms().get(room).node().type();
         if (type == RoomType.REST && ar.run.checkpoint() != room) {
             ar.run.checkpoint(room);
-            tip(ar, "§aRest room: §7anyone who falls from now on wakes up here.", "§aRest room reached.");
+            tip(ar, Texts.success("room.rest"), Texts.success("room.rest-short"));
             if (ar.holding && ar.banking.rest()) {
                 finds.bank(ar);
             }
         } else if (type == RoomType.TREASURE) {
             supplies.treasure(ar, p, room);
             if (ar.holding && ar.banking.treasure() && ar.treasureBanked.add(room)) {
-                tip(ar, "§aA treasure room: its cache keeps what you carry safe.", null);
+                tip(ar, Texts.success("room.treasure"), null);
                 finds.bank(ar);
             }
             if (ar.holding && ar.exits.contains(room) && ar.exitsShown.add(room)) {
@@ -1184,7 +1165,7 @@ public final class RunManager {
         for (Player p : online(ar)) {
             p.playSound(p.getLocation(), "minecraft:block.iron_door.close", 1f, 0.8f);
             if (ar.run.member(p.getUniqueId()).room() == room) {
-                p.sendMessage("§cThe doors seal. §7Enemies: " + spawned + ".");
+                Texts.warning("fight.seal", "count", spawned).send(p);
             }
         }
         if (spawned == 0) {
@@ -1334,9 +1315,9 @@ public final class RunManager {
             p.playSound(p.getLocation(), "minecraft:block.iron_door.open", 1f, 1.2f);
             Member m = ar.run.member(p.getUniqueId());
             if (boss) {
-                p.sendMessage("§6The guardian falls. The way to the vault is open.");
+                Texts.info("boss.falls").send(p);
             } else if (m.room() == room) {
-                notice(p, "§aThe room is clear. The doors open.");
+                notice(p, Texts.info("fight.cleared"));
             }
         }
         RunRewards.Moment moment = clearedMoment(type, ar.planned.containsKey(room));
@@ -1397,8 +1378,7 @@ public final class RunManager {
             }
             Location l = p.getLocation();
             ar.hintAt.put(p.getUniqueId(), d);
-            p.sendMessage("§7Lost? The way on is " + RunGeometry.direction(l.getX(), l.getY(), l.getZ(), l.getYaw(),
-                    d[0], d[1], d[2]) + ".");
+            Texts.info("run.lost", "where", RunGeometry.direction(l.getX(), l.getY(), l.getZ(), l.getYaw(), d[0], d[1], d[2])).send(p);
             p.playSound(new Location(module.world(), d[0], d[1], d[2]), "minecraft:block.amethyst_block.chime", 1f,
                     1f);
         }
@@ -1485,18 +1465,16 @@ public final class RunManager {
         p.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, PotionEffect.INFINITE_DURATION, 0, false, false));
         p.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, PotionEffect.INFINITE_DURATION, 6, false, false));
         if (!ar.run.alone(p.getUniqueId())) {
-            p.sendMessage("§cYou are down. §7A party member crouching beside you for " + settings().reviveSeconds()
-                    + " seconds brings you back.");
+            Texts.warning("down.party", "seconds", settings().reviveSeconds()).send(p);
         } else if (ar.run.canSelfRevive(p.getUniqueId())) {
-            p.sendMessage("§cYou are down. §7Nobody can reach you: crouch for " + settings().selfReviveSeconds()
-                    + " seconds to get back up." + (ar.run.activeRoom() < 0 ? "" : " You can do this once per fight."));
+            Texts.warning(ar.run.activeRoom() < 0 ? "down.alone" : "down.alone-fight",
+                    "seconds", settings().selfReviveSeconds()).send(p);
         } else {
-            p.sendMessage("§cYou are down. §7Nobody can reach you, and you already got up once in this fight"
-                    + (ar.run.lives() > 0 ? ": in " + settings().aloneBleedOutSeconds()
-                    + " seconds a shared life brings you back." : ", with no lives left."));
+            Texts.warning(ar.run.lives() > 0 ? "down.wait" : "down.no-lives",
+                    "seconds", settings().aloneBleedOutSeconds()).send(p);
         }
         ar.stats.of(p.getUniqueId()).downs++;
-        tell(ar, "§c" + p.getName() + " is down!");
+        tell(ar, Texts.warning("down.told", "player", p.getName()));
         event(ar, p.getName() + " went down");
         return true;
     }
@@ -1525,12 +1503,12 @@ public final class RunManager {
                     clearDowned(ar, d);
                     d.setHealth(Math.max(1.0, d.getAttribute(Attribute.MAX_HEALTH).getValue() * 0.3));
                     ar.stats.of(reviver.getUniqueId()).revives++;
-                    notice(ar, "§a" + reviver.getName() + " brings " + d.getName() + " back up.");
+                    notice(ar, Texts.info("down.revived", "reviver", reviver.getName(), "player", d.getName()));
                     event(ar, reviver.getName() + " revived " + d.getName());
                 } else {
                     double done = (double) ar.run.member(m.id()).reviveMs() / needed;
-                    bars.show(reviver, "Reviving " + d.getName(), done, BossBar.Color.GREEN, now);
-                    bars.show(d, reviver.getName() + " is reviving you", done, BossBar.Color.GREEN, now);
+                    bars.show(reviver, Texts.part("bar.reviving", "player", d.getName()), done, BossBar.Color.GREEN, now);
+                    bars.show(d, Texts.part("bar.being-revived", "player", reviver.getName()), done, BossBar.Color.GREEN, now);
                 }
                 continue;
             }
@@ -1541,11 +1519,10 @@ public final class RunManager {
                 if (ar.run.addSelfRevive(m.id(), STEP_MS, selfNeeded)) {
                     clearDowned(ar, d);
                     d.setHealth(Math.max(1.0, d.getAttribute(Attribute.MAX_HEALTH).getValue() * 0.3));
-                    d.sendMessage("§aYou get back up." + (ar.run.activeRoom() < 0 ? ""
-                            : " §7If you go down again in this fight, you can't get up on your own."));
+                    Texts.success(ar.run.activeRoom() < 0 ? "down.up" : "down.up-fight").send(d);
                     event(ar, d.getName() + " got back up alone");
                 } else {
-                    bars.show(d, "Getting up", (double) ar.run.member(m.id()).reviveMs() / selfNeeded,
+                    bars.show(d, Texts.part("bar.getting-up"), (double) ar.run.member(m.id()).reviveMs() / selfNeeded,
                             BossBar.Color.GREEN, now);
                 }
                 continue;
@@ -1557,7 +1534,7 @@ public final class RunManager {
                 bleedOut(ar, d);
                 continue;
             }
-            bars.show(d, self ? "You are down: crouch to get up" : "You are down. Lives left: " + ar.run.lives(),
+            bars.show(d, Texts.part(self ? "bar.down-crouch" : "bar.down", "lives", ar.run.lives()),
                     (double) left / limit, self ? BossBar.Color.YELLOW : BossBar.Color.RED, now);
         }
     }
@@ -1569,10 +1546,10 @@ public final class RunManager {
         p.teleport(wakePoint(ar));
         if (back) {
             p.setHealth(p.getAttribute(Attribute.MAX_HEALTH).getValue());
-            tell(ar, "§e" + p.getName() + " wakes at the last safe room. §7Shared lives left: " + ar.run.lives());
+            tell(ar, Texts.info("down.wakes", "player", p.getName(), "lives", ar.run.lives()));
         } else {
             spectate(p);
-            p.sendMessage("§cNo lives are left: you are out of this run. §7Watch, or leave with /tr dungeon leave.");
+            Texts.error("down.out").send(p);
         }
         ar.run.member(p.getUniqueId()).room(-1);
     }
@@ -1601,7 +1578,7 @@ public final class RunManager {
         clearDowned(ar, down);
         down.setHealth(Math.max(1.0, down.getAttribute(Attribute.MAX_HEALTH).getValue() * 0.3));
         ar.stats.of(by.getUniqueId()).revives++;
-        notice(ar, "§a" + by.getName() + " brings " + down.getName() + " back up with " + with + ".");
+        notice(ar, Texts.info("down.revived-with", "reviver", by.getName(), "player", down.getName(), "item", with));
         event(ar, by.getName() + " revived " + down.getName() + " with " + with);
         return true;
     }
@@ -1816,7 +1793,7 @@ public final class RunManager {
     public void giveRefunds(Player p) {
         for (String key : files.takeRefunds(p.getUniqueId())) {
             keys.give(p, key);
-            p.sendMessage("§aA dungeon key you lost to a server stop has been returned to you.");
+            Texts.success("gate.key-returned").send(p);
         }
     }
 
@@ -1867,7 +1844,7 @@ public final class RunManager {
         } else {
             unspectate(p);
         }
-        tell(ar, "§7" + p.getName() + " has left the dungeon.");
+        tell(ar, Texts.info("run.one-left", "player", p.getName()));
     }
 
     /** A player right-clicked inside the dungeon world: at the vault's exit, they leave. */
@@ -1904,8 +1881,8 @@ public final class RunManager {
         if (look != null) {
             wayOutModel(ar, b[0], b[1], b[2], look);
         }
-        tip(ar, "§bThis treasure room has a way out. §7Right-click it to leave alone with part of your finds.",
-                "§bA way out is here.");
+        tip(ar, Texts.info("room.way-out"),
+                Texts.info("room.way-out-short"));
     }
 
     /**
@@ -1953,7 +1930,7 @@ public final class RunManager {
     private void stepOut(ActiveRun ar) {
         for (Player p : online(ar)) {
             if (nearExit(ar, p.getLocation(), 1.0)) {
-                p.sendMessage("§6You leave the dungeon.");
+                Texts.info("run.leave").send(p);
                 leave(p);
             }
         }
@@ -1971,25 +1948,25 @@ public final class RunManager {
     }
 
     /** Why a player can't take a way out now, or null when they can. */
-    private String exitProblem(ActiveRun ar, Player p) {
+    private Message exitProblem(ActiveRun ar, Player p) {
         // (finds stop being held at the win; in a wipe nobody is on their feet)
         if (ar == null || !ar.holding || !here(ar, p)) {
-            return "§cThere is no way out for you here.";
+            return Texts.error("exit.none");
         }
         if (ar.run.member(p.getUniqueId()).status() != Status.ALIVE) {
-            return "§cOnly someone on their feet can take the way out.";
+            return Texts.error("exit.not-standing");
         }
         if (!ar.exitsShown.contains(ar.geo.roomAt(p.getLocation().getX(), p.getLocation().getZ()))) {
-            return "§cStand by a way out in a treasure room to take it.";
+            return Texts.error("exit.too-far");
         }
         return null;
     }
 
     /** Opens the way-out screen: pick the finds to take home. */
     public void openExit(Player p) {
-        String no = exitProblem(byPlayer.get(p.getUniqueId()), p);
+        Message no = exitProblem(byPlayer.get(p.getUniqueId()), p);
         if (no != null) {
-            p.sendMessage(no);
+            no.send(p);
             return;
         }
         new FindsMenu(this, plugin, p, FindsMenu.Mode.EXIT).open();
@@ -2005,17 +1982,17 @@ public final class RunManager {
      * Leaves through a way out with the picked finds (indexes into the offer's finds at risk).
      * Returns what went wrong, or null when they left.
      */
-    String exitWith(Player p, List<Integer> picks) {
+    Message exitWith(Player p, List<Integer> picks) {
         ActiveRun ar = byPlayer.get(p.getUniqueId());
-        String no = exitProblem(ar, p);
+        Message no = exitProblem(ar, p);
         if (no != null) {
             return no;
         }
         if (!finds.exit(ar, p, picks)) {
-            return "§cThose finds are worth more than the way out lets you take.";
+            return Texts.error("exit.too-much");
         }
         byPlayer.remove(p.getUniqueId());
-        p.sendMessage("§5You take the way out.");
+        Texts.info("exit.taken").send(p);
         depart(ar, p, true);
         return null;
     }
@@ -2028,7 +2005,7 @@ public final class RunManager {
     }
 
     /** The loot rules of a player's run (for the finds screen). */
-    List<String> lootRules(Player p) {
+    List<Message> lootRules(Player p) {
         ActiveRun ar = byPlayer.get(p.getUniqueId());
         return ar == null || ar.difficulty == null ? List.of() : ar.difficulty.lootRules();
     }
@@ -2057,7 +2034,7 @@ public final class RunManager {
     /** Opens the finds screen: what a player carries and what is banked. */
     public void openFinds(Player p) {
         if (heldBy(p) == null) {
-            p.sendMessage("§7You hold no finds: only runs that bank finds keep them until they come home.");
+            Texts.info("finds.none-held").send(p);
             return;
         }
         new FindsMenu(this, plugin, p, FindsMenu.Mode.VIEW).open();
@@ -2067,7 +2044,7 @@ public final class RunManager {
     public void openInsurance(Player p) {
         ActiveRun ar = byPlayer.get(p.getUniqueId());
         if (ar == null || !ar.gearAtRisk || !inLobby(p)) {
-            p.sendMessage("§cInsurance is bought in the lobby of a run where your worn gear is at stake.");
+            Texts.error("insure.not-here").send(p);
             return;
         }
         new FindsMenu(this, plugin, p, FindsMenu.Mode.INSURE).open();
@@ -2084,10 +2061,10 @@ public final class RunManager {
     }
 
     /** Insures a worn piece (picked again: cancels); returns what to tell the player. */
-    String insure(Player p, String id) {
+    Message insure(Player p, String id) {
         ActiveRun ar = byPlayer.get(p.getUniqueId());
         if (ar == null || !ar.gearAtRisk || !inLobby(p)) {
-            return "§cInsurance is bought in the lobby of a run where your worn gear is at stake.";
+            return Texts.error("insure.not-here");
         }
         return finds.insure(ar, p, id);
     }
@@ -2121,7 +2098,7 @@ public final class RunManager {
             return false;
         }
         if (nearExit(ar, p.getLocation(), 2.5)) {
-            p.sendMessage("§6You leave the dungeon.");
+            Texts.info("run.leave").send(p);
             return leave(p);
         }
         return false;
@@ -2155,13 +2132,10 @@ public final class RunManager {
     private void complete(ActiveRun ar) {
         ar.run.state(DungeonRun.State.COMPLETE);
         ar.finishAtMs = clock.getAsLong() + settings().finishSeconds() * 1000L;
-        tell(ar, "§6The vault is yours. §7Step into the way out to leave. Everyone is sent home in "
-                + settings().finishSeconds() + " seconds.");
+        tell(ar, Texts.info("run.vault", "seconds", settings().finishSeconds()));
         showVaultExits(ar);
         forPlaying(ar, "the win title", p -> p.showTitle(net.kyori.adventure.title.Title.title(
-                net.kyori.adventure.text.Component.text("Victory", net.kyori.adventure.text.format.NamedTextColor.GOLD),
-                net.kyori.adventure.text.Component.text("Step into the way out to leave",
-                        net.kyori.adventure.text.format.NamedTextColor.GRAY))));
+                Texts.part("run.victory"), Texts.part("run.victory-below"))));
         recordWin(ar);
         ar.securedParty = stayed(ar);
         ar.party.keySet().stream().filter(id -> ar.run.member(id).status() != Status.LEFT).forEach(ar.wonBy::add);
@@ -2172,8 +2146,7 @@ public final class RunManager {
         ar.tookMs = took;
         boolean underPar = ar.rules.par() > 0 && took <= ar.rules.par() * 60_000;
         if (ar.rules.par() > 0) {
-            tell(ar, underPar ? "§a✦ Under par (" + Records.time((long) (ar.rules.par() * 60_000))
-                    + "): §7the vault holds better loot." : "§7Par was " + Records.time((long) (ar.rules.par() * 60_000)) + ".");
+            tell(ar, underPar ? Texts.success("records.under-par", "par", Records.time((long) (ar.rules.par() * 60_000))) : Texts.info("records.par", "par", Records.time((long) (ar.rules.par() * 60_000))));
         }
         reward(ar, RunRewards.Moment.VAULT, underPar);
         feat(ar, RunRewards.Moment.VAULT);
@@ -2221,7 +2194,7 @@ public final class RunManager {
     }
 
     /** A room's explanation in chat: in full on easy runs, the short form on the next, a note on the action bar above. */
-    void tip(ActiveRun ar, String full, String brief) {
+    void tip(ActiveRun ar, Message full, Message brief) {
         int tips = tips(ar);
         if (tips == 2) {
             tell(ar, full);
@@ -2235,13 +2208,13 @@ public final class RunManager {
     }
 
     /** A note on a player's action bar (fight and loot news that needs no chat line). */
-    static void notice(Player p, String legacy) {
-        p.sendActionBar(net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection().deserialize(legacy));
+    static void notice(Player p, Message message) {
+        message.on(Channel.ACTION_BAR).send(p);
     }
 
     /** A note on the action bar of every member online. */
-    void notice(ActiveRun ar, String legacy) {
-        online(ar).forEach(p -> notice(p, legacy));
+    void notice(ActiveRun ar, Message message) {
+        online(ar).forEach(p -> notice(p, message));
     }
 
     /** Whether a player plays as staff (their tools, or creative): such runs go on no board. */
@@ -2264,17 +2237,17 @@ public final class RunManager {
         long millis = clock.getAsLong() - ar.openedMs;
         Records.Placed placed = records.add(ar.run.recipeId(), ar.difficulty == null ? null : ar.difficulty.id(),
                 new Records.Clear(millis, stayed(ar), clock.getAsLong(), ar.partyName), week());
-        String board = ar.difficulty == null ? "" : " §7(" + ar.difficulty.name() + ")";
-        String time = Records.time(millis);
-        tell(ar, placed.place() == 1 ? "§6✦ A new record: §f" + time + board
-                : placed.place() > 0 ? "§eYour time: §f" + time + "§7, place " + placed.place() + " on the board" + board
-                : placed.weekPlace() > 0 ? "§eYour time: §f" + time + "§7, place " + placed.weekPlace() + " this week" + board
-                : "§7Your time: " + time + board);
+        Object[] values = {"time", Records.time(millis), "difficulty", ar.difficulty == null ? Component.empty()
+                : Texts.part("records.difficulty", "difficulty", ar.difficulty.name()),
+                "place", placed.place() > 0 ? placed.place() : placed.weekPlace()};
+        tell(ar, placed.place() == 1 ? Texts.success("records.new", values)
+                : Texts.info(placed.place() > 0 ? "records.placed" : placed.weekPlace() > 0 ? "records.placed-week"
+                        : "records.time", values));
         long before = placed.partyBest();
         if (before > millis) {
-            tell(ar, "§a" + ar.partyName + "'s best, " + Records.time(before - millis) + " faster than before.");
+            tell(ar, Texts.success("records.faster", "party", ar.partyName, "time", Records.time(before - millis)));
         } else if (before >= 0) {
-            tell(ar, "§7" + ar.partyName + "'s best stays " + Records.time(before) + ".");
+            tell(ar, Texts.info("records.stays", "party", ar.partyName, "time", Records.time(before)));
         }
     }
 
@@ -2360,12 +2333,12 @@ public final class RunManager {
             }
             if (!lockers.saveLocker(p, locker)) {
                 locker.unclear(recipe, ar.difficulty.id());
-                p.sendMessage("§cYour win could not be saved, so it does not open anything yet. Tell staff.");
+                Texts.error("run.win-not-saved").send(p);
                 continue;
             }
             if (entry != null) {
                 entry.difficulties().stream().filter(d -> ar.difficulty.id().equals(d.needs()))
-                        .forEach(d -> p.sendMessage("§6" + d.name() + " is now open for you in this dungeon."));
+                        .forEach(d -> Texts.success("run.difficulty-open", "difficulty", d.name()).send(p));
             }
         }
     }
@@ -2380,11 +2353,11 @@ public final class RunManager {
         }
         ar.run.state(DungeonRun.State.FAILED);
         ar.finishAtMs = clock.getAsLong() + 5000L;
-        tell(ar, "§cEveryone is down: the run has failed.");
+        tell(ar, Texts.error("run.failed"));
     }
 
     /** Ends a run now, sending everyone inside back. With {@code fault}, the key is refunded. */
-    public void end(ActiveRun ar, boolean fault, String reason) {
+    public void end(ActiveRun ar, boolean fault, Message reason) {
         end(ar, fault, false, reason);
     }
 
@@ -2392,7 +2365,7 @@ public final class RunManager {
      * As {@link #end(ActiveRun, boolean, String)}; {@code stop} is a server stop: then nobody loses
      * what they found (not their fault), where any other end that isn't a win counts as a failed run.
      */
-    public void end(ActiveRun ar, boolean fault, boolean stop, String reason) {
+    public void end(ActiveRun ar, boolean fault, boolean stop, Message reason) {
         DungeonRun.State outcome = ar.run.state();
         ar.run.state(DungeonRun.State.ENDED);
         runs.remove(ar.run.id());
@@ -2404,9 +2377,9 @@ public final class RunManager {
         }
         // a run that got going (not a stop) gets its summary and counts for everyone's totals
         boolean counts = (!stop || outcome == DungeonRun.State.COMPLETE) && ar.lobbyRoom < 0 && !ar.party.isEmpty();
-        List<String> summary = counts ? ar.stats.summary(ar.tookMs >= 0 ? ar.tookMs : clock.getAsLong() - ar.openedMs,
-                outcome == DungeonRun.State.COMPLETE ? "§aCleared" : outcome == DungeonRun.State.FAILED ? "§cFailed"
-                        : "§7Ended", ar.party, ar.damage) : List.of();
+        List<Message> summary = counts ? ar.stats.summary(ar.tookMs >= 0 ? ar.tookMs : clock.getAsLong() - ar.openedMs,
+                outcome == DungeonRun.State.COMPLETE ? Texts.part("summary.cleared") : outcome == DungeonRun.State.FAILED ? Texts.part("summary.failed")
+                        : Texts.part("summary.ended"), ar.party, ar.damage) : List.of();
         if (counts && records != null) {
             Map<String, Records.Lifetime> totals = new HashMap<>();
             for (Member m : ar.run.members()) {
@@ -2422,9 +2395,9 @@ public final class RunManager {
             Player p = Bukkit.getPlayer(m.id());
             if (p != null && m.status() != Status.LEFT && here(ar, p)) {
                 if (reason != null) {
-                    p.sendMessage(reason);
+                    reason.send(p);
                 }
-                summary.forEach(p::sendMessage);
+                summary.forEach(line -> line.send(p));
                 // what they banked comes home by the difficulty's rules; a fault (a stop) loses nothing
                 finds.payout(ar, p, keep, stop, why);
                 ar.downedAt.remove(m.id());
@@ -2438,7 +2411,7 @@ public final class RunManager {
                     sweep(p); // (online outside: what came home is handed over now)
                 }
             } else if (p != null && ar.wonBy.contains(m.id())) {
-                summary.forEach(p::sendMessage); // (stepped out by the vault's way out)
+                summary.forEach(line -> line.send(p)); // (stepped out by the vault's way out)
             }
         }
         for (Set<Entity> set : ar.roomMobs.values()) {
@@ -2488,16 +2461,16 @@ public final class RunManager {
     }
 
     /** A player's dungeon totals on their current character, as chat lines. */
-    public List<String> totals(Player p) {
+    public List<Message> totals(Player p) {
         String character = characters.activeCharacterId(p);
         if (records == null || character == null) {
-            return List.of("§cNo dungeon totals to show.");
+            return List.of(Texts.error("totals.none"));
         }
         Records.Lifetime t = records.lifetime(character);
-        return List.of("§6Your dungeon totals §7(this character)",
-                "§7Runs §f" + t.runs() + " §7· cleared §f" + t.wins(),
-                "§7Kills §f" + t.kills() + " §7· damage dealt §f" + t.dealt() + " §7· taken §f" + t.taken(),
-                "§7Falls §f" + t.downs() + " §7· revives §f" + t.revives());
+        return List.of(Texts.list("totals.header"),
+                Texts.list("totals.runs", "runs", t.runs(), "wins", t.wins()),
+                Texts.list("totals.fights", "kills", t.kills(), "dealt", t.dealt(), "taken", t.taken()),
+                Texts.list("totals.falls", "falls", t.downs(), "revives", t.revives()));
     }
 
     // ------------------------------------------------------------------ fight hooks
@@ -2562,17 +2535,17 @@ public final class RunManager {
         plugin.getLogger().info("[dungeons] run " + ar.run.id().toString().substring(0, 8) + ": " + what);
     }
 
-    void tell(ActiveRun ar, String message) {
+    void tell(ActiveRun ar, Message message) {
         for (Player p : online(ar)) {
-            p.sendMessage(message);
+            message.send(p);
         }
     }
 
     /** Tells the online members standing in a room. */
-    void tellRoom(ActiveRun ar, int room, String message) {
+    void tellRoom(ActiveRun ar, int room, Message message) {
         for (Player p : online(ar)) {
             if (ar.run.member(p.getUniqueId()).room() == room) {
-                p.sendMessage(message);
+                message.send(p);
             }
         }
     }

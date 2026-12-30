@@ -1,5 +1,6 @@
 package net.tfminecraft.trialrooms.manager;
 
+import net.tfminecraft.trialrooms.Texts;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -25,7 +26,7 @@ public class CommandManager implements CommandExecutor, TabCompleter {
             boolean forPlayers = args.length > 1
                     && DungeonCommand.PLAYER_SUBCOMMANDS.contains(args[1].toLowerCase(Locale.ROOT));
             if (!forPlayers && !sender.hasPermission("trialrooms.admin")) {
-                sender.sendMessage("§cYou don't have permission to use this command.");
+                Texts.error("command.no-permission").send(sender);
                 return true;
             }
             new DungeonCommand(TrialRooms.getInstance().getDungeons())
@@ -38,7 +39,7 @@ public class CommandManager implements CommandExecutor, TabCompleter {
         }
 
         if (!player.hasPermission("trialrooms.admin")) {
-            player.sendMessage("§cYou don't have permission to use this command.");
+            Texts.error("command.no-permission").send(player);
             return true;
         }
 

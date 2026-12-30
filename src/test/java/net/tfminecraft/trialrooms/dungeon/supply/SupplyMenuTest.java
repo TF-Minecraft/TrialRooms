@@ -22,6 +22,7 @@ import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import net.tfminecraft.trialrooms.Said;
 import net.tfminecraft.trialrooms.dungeon.locker.Locker;
 import net.tfminecraft.trialrooms.dungeon.locker.LockerService;
 
@@ -77,7 +78,7 @@ class SupplyMenuTest {
     locker = null;
     SupplyMenu m = new SupplyMenu(lockers, ann, () -> settings);
     assertFalse(m.open());
-    assertTrue(ann.nextMessage().contains("can't be opened"));
+    assertTrue(Said.next(ann).contains("can't reach your dungeon locker"));
     m.render();
     m.click(SupplyMenu.SHOP, false); // nothing happens
     assertTrue(m.getInventory().isEmpty());
@@ -88,32 +89,32 @@ class SupplyMenuTest {
     locker.marks(3);
     SupplyMenu m = menu();
     assertTrue(text(m.getInventory().getItem(SupplyMenu.INFO).getItemMeta().displayName()).contains("0/2 slots"));
-    assertTrue(lore(m.getInventory().getItem(SupplyMenu.SHOP)).contains("buy one for 2 marks"));
-    assertTrue(lore(m.getInventory().getItem(SupplyMenu.SHOP + 1)).contains("for 1 mark|"));
+    assertTrue(lore(m.getInventory().getItem(SupplyMenu.SHOP)).contains("buy one (marks: 2)"));
+    assertTrue(lore(m.getInventory().getItem(SupplyMenu.SHOP + 1)).contains("(marks: 1)|"));
     assertTrue(lore(m.getInventory().getItem(SupplyMenu.SHOP + 1)).contains("Only for: seithr"));
     assertEquals(Material.GRAY_STAINED_GLASS_PANE, m.getInventory().getItem(SupplyMenu.POUCH).getType());
     m.click(SupplyMenu.SHOP, true);
-    assertTrue(ann.nextMessage().contains("cost 10 marks; you have 3"));
+    assertTrue(Said.next(ann).contains("cost 10 marks; you have 3"));
     m.click(SupplyMenu.SHOP, false);
-    assertTrue(ann.nextMessage().contains("(1 packed)"));
+    assertTrue(Said.next(ann).contains("(1 packed)"));
     assertEquals(1, locker.marks());
     assertEquals(1, locker.packed("potion"));
     assertEquals(Material.SLIME_BALL, m.getInventory().getItem(SupplyMenu.POUCH).getType());
     locker.marks(20);
     m.click(SupplyMenu.SHOP + 1, true); // five salts: two stacks of two fill the last slot... one slot is left
-    assertTrue(ann.nextMessage().contains("(2 packed)"), "one slot left: one stack of two");
+    assertTrue(Said.next(ann).contains("(2 packed)"), "one slot left: one stack of two");
     assertEquals(5, locker.supplies("salts"));
     assertEquals(2, locker.packed("salts"));
     m.click(SupplyMenu.SHOP, false); // second and third potions still fit their started stack
-    assertTrue(ann.nextMessage().contains("(1 packed)"));
+    assertTrue(Said.next(ann).contains("(1 packed)"));
     m.click(SupplyMenu.SHOP, false);
-    assertTrue(ann.nextMessage().contains("(1 packed)"));
+    assertTrue(Said.next(ann).contains("(1 packed)"));
     m.click(SupplyMenu.SHOP, false); // a fourth would need a new slot
-    assertTrue(ann.nextMessage().endsWith("marks."), "bought, not packed");
+    assertTrue(Said.next(ann).endsWith("marks."), "bought, not packed");
     assertEquals(2, SupplyMenu.slots(locker, settings));
     locker.out("potion", 1);
     m.render();
-    assertTrue(lore(m.getInventory().getItem(SupplyMenu.SHOP)).contains("· 1 in your run"));
+    assertTrue(lore(m.getInventory().getItem(SupplyMenu.SHOP)).contains("in your run: 1"));
     // a save that fails takes the purchase back
     saves.set(false);
     int marks = locker.marks();
@@ -133,13 +134,13 @@ class SupplyMenuTest {
     SupplyMenu m = menu();
     m.click(SupplyMenu.POUCH + 1, false);
     m.click(SupplyMenu.POUCH + 1, false);
-    assertTrue(ann.nextMessage().contains("no more S salts"));
+    assertTrue(Said.next(ann).contains("no more S salts"));
     for (int i = 0; i < 3; i++) {
       m.click(SupplyMenu.POUCH, false);
     }
     assertEquals(3, locker.packed("potion"));
     m.click(SupplyMenu.POUCH, false);
-    assertTrue(ann.nextMessage().contains("pouch is full"));
+    assertTrue(Said.next(ann).contains("pouch is full"));
     m.click(SupplyMenu.POUCH, true);
     assertEquals(2, locker.packed("potion"));
     assertEquals(2, m.getInventory().getItem(SupplyMenu.POUCH).getAmount());
@@ -149,7 +150,7 @@ class SupplyMenuTest {
     saves.set(true);
     locker.out("potion", 2);
     m.click(SupplyMenu.POUCH, false);
-    assertTrue(ann.nextMessage().contains("out in a run"));
+    assertTrue(Said.next(ann).contains("out in a run"));
     m.click(53, false); // nothing there
     m.click(SupplyMenu.INFO, false);
     m.click(SupplyMenu.SHOP + 5, false);

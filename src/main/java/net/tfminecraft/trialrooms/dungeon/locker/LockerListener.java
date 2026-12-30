@@ -17,6 +17,7 @@ import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
+import net.tfminecraft.trialrooms.Texts;
 import org.bukkit.inventory.meta.BundleMeta;
 
 /**
@@ -62,7 +63,7 @@ public final class LockerListener implements Listener {
                 || event.getAction() == org.bukkit.event.inventory.InventoryAction.SWAP_WITH_CURSOR
                         && lockers.isDungeonItem(cursor) && LockerMenu.gem(cursor)) {
             event.setCancelled(true);
-            p.sendMessage("§cDungeon items stay with you.");
+            Texts.error("locker.stays").send(p);
         }
     }
 
@@ -101,7 +102,7 @@ public final class LockerListener implements Listener {
     public void onDrop(PlayerDropItemEvent event) {
         if (lockers.guarded(event.getItemDrop().getItemStack())) {
             event.setCancelled(true);
-            event.getPlayer().sendMessage("§cDungeon items can't be dropped.");
+            Texts.error("locker.no-drop").send(event.getPlayer());
         }
     }
 

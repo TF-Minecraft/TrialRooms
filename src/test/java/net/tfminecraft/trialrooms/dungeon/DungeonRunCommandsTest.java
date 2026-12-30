@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.logging.Logger;
+import net.tfminecraft.trialrooms.Said;
 import net.tfminecraft.trialrooms.TrialRooms;
 import net.tfminecraft.trialrooms.dungeon.generator.DungeonLayout;
 import net.tfminecraft.trialrooms.dungeon.load.RecipeLoader;
@@ -87,7 +88,7 @@ class DungeonRunCommandsTest {
     c.run(p, new String[] {"start"});
     verify(runs, never()).startRun(any(), any(), anyLong(), any());
     c.run(p, new String[] {"start", "delve", "x"});
-    verify(p).sendMessage("§cThe seed must be a whole number.");
+    verify(p).sendMessage(Said.text("The seed must be a whole number."));
     c.run(p, new String[] {"start", "delve", "5"});
     verify(runs).startRun(p, "delve", 5, null);
     c.run(p, new String[] {"start", "delve", "6", "hard"});
@@ -98,20 +99,20 @@ class DungeonRunCommandsTest {
     RunManager.ActiveRun ar = run("12345678-0000-0000-0000-000000000000");
     when(runs.runs()).thenReturn(List.of(ar));
     c.run(console, new String[] {"runs"});
-    verify(console).sendMessage(startsWith("§f12345678 §7delve RUNNING"));
-    verify(console).sendMessage(endsWith("ALIVE online room -1"));
-    verify(console).sendMessage(endsWith("ALIVE away room -1"));
+    verify(console).sendMessage(Said.starts("■ 12345678 delve RUNNING"));
+    verify(console).sendMessage(Said.ends("ALIVE online room -1"));
+    verify(console).sendMessage(Said.ends("ALIVE away room -1"));
     c.run(console, new String[] {"end"});
     c.run(console, new String[] {"end", "ffff"});
-    verify(console).sendMessage("§cNo run starts with ffff.");
+    verify(console).sendMessage(Said.text("No run starts with ffff."));
     c.run(console, new String[] {"end", "1234"});
-    verify(runs).end(eq(ar), eq(true), anyString());
+    verify(runs).end(eq(ar), eq(true), any(net.tfminecraft.tlibs.feedback.Message.class));
     c.run(console, new String[] {"rooms"});
     c.run(console, new String[] {"rooms", "ffff"});
     when(ar.event(1)).thenReturn(net.tfminecraft.trialrooms.dungeon.event.EventKind.RUNES);
     c.run(console, new String[] {"rooms", "1234"});
-    verify(console).sendMessage(startsWith("§7room 0 START IDLE at "));
-    verify(console).sendMessage(endsWith(" [runes]"));
+    verify(console).sendMessage(Said.starts("room 0 START IDLE at "));
+    verify(console).sendMessage(Said.ends(" [runes]"));
   }
 
   @Test
@@ -121,33 +122,33 @@ class DungeonRunCommandsTest {
     Block block = mock(Block.class);
     when(gates.all()).thenReturn(List.of(new GateStore.Gate("w", 1, 2, 3, "delve")));
     c.run(console, new String[] {"gate", "list"});
-    verify(console).sendMessage("§f" + "w 1 2 3" + " §7-> delve");
+    verify(console).sendMessage(Said.text("" + "■ w 1 2 3 leads to delve"));
     c.run(console, new String[] {"gate"});
     c.run(console, new String[] {"gate", "add", "delve"});
     c.run(p, new String[] {"gate", "add"});
     c.run(p, new String[] {"gate", "other"});
     c.run(p, new String[] {"gate", "remove"});
-    verify(p).sendMessage("§cLook at the gate block (within 6 blocks).");
+    verify(p).sendMessage(Said.text("Look at the gate block (within 6 blocks)."));
     when(p.getTargetBlockExact(6)).thenReturn(block);
     when(gates.remove(block)).thenReturn(true, false);
     c.run(p, new String[] {"gate", "remove"});
     c.run(p, new String[] {"gate", "remove"});
-    verify(p).sendMessage("§aGate removed.");
-    verify(p).sendMessage("§cThat block is no gate.");
+    verify(p).sendMessage(Said.text("Gate removed."));
+    verify(p).sendMessage(Said.text("That block is no gate."));
     c.run(p, new String[] {"gate", "add", "nope"});
-    verify(p).sendMessage("§cUnknown recipe: nope");
+    verify(p).sendMessage(Said.text("Unknown recipe: nope"));
     c.run(p, new String[] {"gate", "add", "delve"});
     verify(gates).add(block, "delve");
     // leaving
     c.run(console, new String[] {"leave"});
-    verify(console).sendMessage("§cYou are not in a dungeon.");
+    verify(console).sendMessage(Said.text("You are not in a dungeon."));
     c.run(p, new String[] {"leave"});
     when(runs.unqueue(p)).thenReturn(true);
     c.run(p, new String[] {"leave"});
-    verify(p).sendMessage("§7Your party stops waiting for a dungeon.");
+    verify(p).sendMessage(Said.text("Your party stops waiting for a dungeon."));
     when(runs.leave(p)).thenReturn(true);
     c.run(p, new String[] {"leave"});
-    verify(p).sendMessage("§7You leave the dungeon.");
+    verify(p).sendMessage(Said.text("You leave the dungeon."));
     // completion
     assertEquals(List.of("add"), c.complete(new String[] {"gate", "a"}));
     assertEquals(List.of("delve"), c.complete(new String[] {"gate", "add", "d"}));
@@ -167,13 +168,13 @@ class DungeonRunCommandsTest {
       Command cmd = mock(Command.class);
       Player p = mock(Player.class);
       assertTrue(cm.onCommand(p, cmd, "tr", new String[] {"dungeon", "leave"}));
-      verify(p).sendMessage("§cYou are not in a dungeon.");
+      verify(p).sendMessage(Said.text("You are not in a dungeon."));
       assertTrue(cm.onCommand(p, cmd, "tr", new String[] {"dungeon"}));
-      verify(p).sendMessage("§cYou don't have permission to use this command.");
+      verify(p).sendMessage(Said.text("You don't have permission to do that."));
       assertTrue(cm.onCommand(p, cmd, "tr", new String[] {"dungeon", "READY"}));
-      verify(p).sendMessage(startsWith("§cThere is nothing to get ready for"));
+      verify(p).sendMessage(Said.starts("There is nothing to get ready for"));
       assertTrue(cm.onCommand(p, cmd, "tr", new String[] {"dungeon", "locker"}));
-      verify(p).sendMessage("§cDungeon lockers are off.");
+      verify(p).sendMessage(Said.text("The dungeon lockers are shut right now."));
     }
   }
 
@@ -183,22 +184,22 @@ class DungeonRunCommandsTest {
     Player p = mock(Player.class);
     when(runs.ready(p)).thenReturn(true);
     c.run(p, new String[] {"ready"});
-    verify(p).sendMessage("§aYou are ready.");
+    verify(p).sendMessage(Said.text("You are ready."));
     c.run(console, new String[] {"ready"});
-    verify(console).sendMessage(startsWith("§cThere is nothing to get ready for"));
+    verify(console).sendMessage(Said.starts("There is nothing to get ready for"));
     c.run(p, new String[] {"name"});
     c.run(console, new String[] {"name", "Frost"});
     c.run(p, new String[] {"name", "Frost", "Wolves"});
-    verify(p, times(2)).sendMessage("§cNo gate is waiting for your party's name.");
-    verify(console).sendMessage("§cNo gate is waiting for your party's name.");
+    verify(p, times(2)).sendMessage(Said.text("No gate is waiting for your party's name."));
+    verify(console).sendMessage(Said.text("No gate is waiting for your party's name."));
     when(runs.nameParty(p, "Frost Wolves")).thenReturn(true);
     c.run(p, new String[] {"name", "Frost", "Wolves"});
-    verify(p, times(2)).sendMessage("§cNo gate is waiting for your party's name.");
+    verify(p, times(2)).sendMessage(Said.text("No gate is waiting for your party's name."));
     c.run(p, new String[] {"claim"});
     verify(runs).claim(p);
     // leaderboards
     c.run(p, new String[] {"top"});
-    verify(p).sendMessage("§cDungeon leaderboards are off.");
+    verify(p).sendMessage(Said.text("There are no dungeon boards to read right now."));
     net.tfminecraft.trialrooms.dungeon.run.Records records = new net.tfminecraft.trialrooms.dungeon.run.Records(
         temp.resolve("records.yml").toFile(), java.util.logging.Logger.getLogger("t"));
     when(runs.records()).thenReturn(records);
@@ -215,48 +216,48 @@ class DungeonRunCommandsTest {
     records.add("delve", "hard", new net.tfminecraft.trialrooms.dungeon.run.Records.Clear(95_000, List.of("Cy"), 0, "Lone Wolf"),
         "2026-W49");
     c.run(p, new String[] {"top"});
-    verify(p).sendMessage(startsWith("§eUsage: /tr dungeon top <dungeon> [difficulty] [week]. §7Dungeons: delve, plain"));
+    verify(p).sendMessage(Said.starts("Usage: /tr dungeon top <dungeon> [difficulty] [week]\nDungeons: delve, plain"));
     c.run(p, new String[] {"top", "nowhere"});
-    verify(p).sendMessage("§cNo dungeon nowhere.");
+    verify(p).sendMessage(Said.text("There is no dungeon called nowhere."));
     c.run(p, new String[] {"top", "delve"});
-    verify(p).sendMessage("§fHard: §71:30 Ann, Bo");
+    verify(p).sendMessage(Said.text("■ Hard: 1:30 Ann, Bo"));
     c.run(p, new String[] {"top", "plain"});
-    verify(p).sendMessage("§fBest: §7no clears yet");
+    verify(p).sendMessage(Said.text("■ Best: no clears yet"));
     c.run(p, new String[] {"top", "delve", "easy"});
-    verify(p).sendMessage("§cdelve has no difficulty easy.");
+    verify(p).sendMessage(Said.text("delve has no difficulty easy."));
     List<net.kyori.adventure.text.Component> lines = new java.util.ArrayList<>();
     doAnswer(i -> lines.add(i.getArgument(0))).when(p).sendMessage(any(net.kyori.adventure.text.Component.class));
     c.run(p, new String[] {"top", "delve", "hard"});
-    verify(p).sendMessage("§6delve, Hard");
+    verify(p).sendMessage(Said.text("delve, Hard"));
     var text = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText();
-    assertTrue(text.serialize(lines.get(0)).startsWith("1. 1:30 Ann, Bo ("));
-    assertTrue(text.serialize(lines.get(1)).startsWith("2. 1:35 Lone Wolf ("), "a party by its name");
-    assertEquals("Party: Cy", text.serialize(lines.get(1).hoverEvent().value() instanceof net.kyori.adventure.text.Component h ? h
-        : net.kyori.adventure.text.Component.empty()), "its members on hover");
+    assertTrue(text.serialize(lines.get(1)).startsWith("1. 1:30 Ann, Bo ("));
+    assertTrue(text.serialize(lines.get(2)).startsWith("2. 1:35 Lone Wolf ("), "a party by its name");
+    assertTrue(net.kyori.adventure.text.serializer.gson.GsonComponentSerializer.gson().serialize(lines.get(2)).contains("Cy"),
+        "its members on hover");
     c.run(p, new String[] {"top", "delve", "hard", "week"});
-    verify(p).sendMessage("§6delve, Hard, this week: §7no clears yet");
+    verify(p).sendMessage(Said.text("delve, Hard, this week: no clears yet"));
     c.run(p, new String[] {"top", "delve", "hard", "other"});
-    verify(p, times(2)).sendMessage("§6delve, Hard");
+    verify(p, times(2)).sendMessage(Said.text("delve, Hard"));
     c.run(p, new String[] {"top", "plain", "any"});
-    verify(p).sendMessage("§6plain: §7no clears yet");
+    verify(p).sendMessage(Said.text("plain: no clears yet"));
     c.run(console, new String[] {"claim"});
-    verify(console).sendMessage("§cOnly players have things waiting for them.");
-    when(runs.totals(p)).thenReturn(List.of("§6Your dungeon totals"));
+    verify(console, atLeastOnce()).sendMessage(Said.text("Only players can use this command."));
+    when(runs.totals(p)).thenReturn(List.of(Said.message("Your dungeon totals")));
     c.run(p, new String[] {"stats"});
-    verify(p).sendMessage("§6Your dungeon totals");
+    verify(p).sendMessage(Said.text("Your dungeon totals"));
     c.run(console, new String[] {"stats"});
-    verify(console).sendMessage("§cOnly players have dungeon totals.");
+    verify(console, atLeastOnce()).sendMessage(Said.text("Only players can use this command."));
 
     c.run(p, new String[] {"locker"});
-    verify(p).sendMessage("§cDungeon lockers are off.");
+    verify(p).sendMessage(Said.text("The dungeon lockers are shut right now."));
     net.tfminecraft.trialrooms.dungeon.locker.LockerService lockers =
         mock(net.tfminecraft.trialrooms.dungeon.locker.LockerService.class);
     when(runs.lockers()).thenReturn(lockers);
     c.run(console, new String[] {"locker"});
-    verify(console).sendMessage("§cOnly a player has a locker.");
+    verify(console, atLeastOnce()).sendMessage(Said.text("Only players can use this command."));
     org.mockbukkit.mockbukkit.entity.PlayerMock ann = server.addPlayer("Ann");
     c.run(ann, new String[] {"locker"});
-    assertTrue(ann.nextMessage().contains("can't be opened"), "no locker for a player without a character");
+    assertTrue(Said.next(ann).contains("can't reach your dungeon locker"), "no locker for a player without a character");
     net.tfminecraft.trialrooms.dungeon.locker.Locker l = new net.tfminecraft.trialrooms.dungeon.locker.Locker();
     when(lockers.locker(ann)).thenReturn(l);
     c.run(ann, new String[] {"locker", "please"});
@@ -265,84 +266,84 @@ class DungeonRunCommandsTest {
 
     // staff hand out test items until loot drops them
     c.run(ann, new String[] {"locker", "give"});
-    assertEquals("§cYou don't have permission to use this command.", ann.nextMessage());
+    assertEquals("You don't have permission to do that.", Said.next(ann));
     ann.addAttachment(MockBukkit.createMockPlugin(), RunManager.STAFF_PERMISSION, true);
     c.run(console, new String[] {"locker", "give", "Ann"});
-    verify(console).sendMessage(startsWith("§cYou don't have permission"));
+    verify(console).sendMessage(Said.starts("You don't have permission"));
     when(console.hasPermission(RunManager.STAFF_PERMISSION)).thenReturn(true);
     c.run(console, new String[] {"locker", "give", "Ann"});
-    verify(console).sendMessage("§cHold the item to give.");
+    verify(console).sendMessage(Said.text("Hold the item to give."));
     c.run(ann, new String[] {"locker", "give"});
-    assertEquals("§cHold the item to give.", ann.nextMessage());
+    assertEquals("Hold the item to give.", Said.next(ann));
     ann.getInventory().setItemInMainHand(new org.bukkit.inventory.ItemStack(org.bukkit.Material.DIAMOND_SWORD));
     c.run(ann, new String[] {"locker", "give", "Nobody"});
-    assertEquals("§cNo player Nobody is online.", ann.nextMessage());
+    assertEquals("Nobody is not online.", Said.next(ann));
     c.run(ann, new String[] {"locker", "give"});
-    assertTrue(ann.nextMessage().contains("has no usable locker"));
+    assertTrue(Said.next(ann).contains("has no usable locker"));
     when(lockers.add(eq(ann), any())).thenReturn("id");
     c.run(ann, new String[] {"locker", "give", "Ann"});
-    assertEquals("§aA copy is in Ann's dungeon locker.", ann.nextMessage());
+    assertEquals("A copy is in Ann's dungeon locker.", Said.next(ann));
 
     // loot: rolled for the player's class and filed in their locker
     c.run(console, new String[] {"loot", "Ann"});
-    verify(console).sendMessage("§cDungeon loot is off (it needs MMOItems and AdvancedCrafting).");
+    verify(console).sendMessage(Said.text("Dungeon loot is off (it needs MMOItems and AdvancedCrafting)."));
     net.tfminecraft.trialrooms.dungeon.loot.DungeonLoot loot = mock(net.tfminecraft.trialrooms.dungeon.loot.DungeonLoot.class);
     when(module.loot()).thenReturn(loot);
     when(runs.lockers()).thenReturn(null);
     c.run(console, new String[] {"loot", "Ann"});
-    verify(console, times(2)).sendMessage("§cDungeon loot is off (it needs MMOItems and AdvancedCrafting).");
+    verify(console, times(2)).sendMessage(Said.text("Dungeon loot is off (it needs MMOItems and AdvancedCrafting)."));
     when(runs.lockers()).thenReturn(lockers);
     c.run(console, new String[] {"loot"});
     c.run(console, new String[] {"loot", "Nobody"});
-    verify(console, times(2)).sendMessage("§cUsage: /tr dungeon loot <player> [tier] [rarity|any] [item|gem|any] [set]");
+    verify(console, times(2)).sendMessage(Said.text("Usage: /tr dungeon loot <player> [tier] [rarity|any] [item|gem|any] [set]"));
     c.run(console, new String[] {"loot", "Ann", "two"});
-    verify(console).sendMessage("§cThe tier must be a whole number.");
+    verify(console).sendMessage(Said.text("The tier must be a whole number."));
     when(loot.roll(ann, 1, null, null)).thenReturn(new net.tfminecraft.trialrooms.dungeon.loot.DungeonLoot.Rolled(null, "nope"));
     c.run(console, new String[] {"loot", "Ann"});
-    verify(console).sendMessage("§cnope");
+    verify(console).sendMessage(Said.text("nope"));
     org.bukkit.inventory.ItemStack rolled = mock(org.bukkit.inventory.ItemStack.class); // (MockBukkit has no effectiveName)
     when(rolled.effectiveName()).thenReturn(net.kyori.adventure.text.Component.text("Rimebound Sword"));
     when(loot.roll(ann, 3, "epic", "sword")).thenReturn(new net.tfminecraft.trialrooms.dungeon.loot.DungeonLoot.Rolled(rolled, null));
     when(lockers.add(ann, rolled)).thenReturn(null);
     c.run(console, new String[] {"loot", "Ann", "3", "epic", "sword"});
-    verify(console).sendMessage("§cAnn has no usable locker (no character played?).");
+    verify(console).sendMessage(Said.text("Ann has no usable locker (no character played?)."));
     when(lockers.add(ann, rolled)).thenReturn("id");
     c.run(console, new String[] {"loot", "Ann", "3", "epic", "sword"});
-    verify(console).sendMessage("§aRimebound Sword is in Ann's dungeon locker.");
+    verify(console).sendMessage(Said.text("Rimebound Sword is in Ann's dungeon locker."));
     when(loot.roll(ann, 2, null, null)).thenReturn(new net.tfminecraft.trialrooms.dungeon.loot.DungeonLoot.Rolled(rolled, null));
     c.run(console, new String[] {"loot", "Ann", "2", "ANY"});
-    verify(console, times(2)).sendMessage("§aRimebound Sword is in Ann's dungeon locker.");
+    verify(console, times(2)).sendMessage(Said.text("Rimebound Sword is in Ann's dungeon locker."));
     // an item of a chosen gear set
     when(loot.rollSet(ann, 2, null, null, "garrison")).thenReturn(new net.tfminecraft.trialrooms.dungeon.loot.DungeonLoot.Rolled(null, "a set"));
     c.run(console, new String[] {"loot", "Ann", "2", "any", "any", "garrison"});
-    verify(console).sendMessage("§ca set");
+    verify(console).sendMessage(Said.text("a set"));
     c.run(console, new String[] {"loot", "Ann", "2", "any", "gem", "garrison"});
-    verify(console).sendMessage("§cGems belong to no gear set: leave the set out.");
+    verify(console).sendMessage(Said.text("Gems belong to no gear set: leave the set out."));
     assertTrue(c.complete(new String[] {"lo"}).containsAll(List.of("locker", "loot")));
     // a gem, when the rewards say how gems are made
     when(module.rewardRules()).thenReturn(net.tfminecraft.trialrooms.dungeon.loot.RewardsTest.shippedRules());
     when(loot.gem(1, "rare", "jewellery", "gemstones.larimar"))
         .thenReturn(new net.tfminecraft.trialrooms.dungeon.loot.DungeonLoot.Rolled(rolled, null));
     c.run(console, new String[] {"loot", "Ann", "1", "rare", "gem"});
-    verify(console, times(3)).sendMessage("§aRimebound Sword is in Ann's dungeon locker.");
+    verify(console, times(3)).sendMessage(Said.text("Rimebound Sword is in Ann's dungeon locker."));
     when(module.rewardRules()).thenReturn(null);
     when(loot.roll(ann, 1, null, "gem")).thenReturn(new net.tfminecraft.trialrooms.dungeon.loot.DungeonLoot.Rolled(null, "no gem rules"));
     c.run(console, new String[] {"loot", "Ann", "1", "any", "gem"});
-    verify(console).sendMessage("§cno gem rules");
+    verify(console).sendMessage(Said.text("no gem rules"));
     // marks, for trying the shop
     net.tfminecraft.trialrooms.dungeon.locker.Locker annLocker = new net.tfminecraft.trialrooms.dungeon.locker.Locker();
     when(lockers.locker(ann)).thenReturn(annLocker);
     c.run(console, new String[] {"marks", "Ann", "40"});
     assertEquals(40, annLocker.marks());
-    verify(console).sendMessage("§aAnn has 40 dungeon marks.");
+    verify(console).sendMessage(Said.text("Ann has 40 dungeon marks."));
     c.run(console, new String[] {"marks", "Ann", "lots"});
-    verify(console).sendMessage("§cThe amount must be a whole number.");
+    verify(console).sendMessage(Said.text("The amount must be a whole number."));
     c.run(console, new String[] {"marks", "Ann"});
     c.run(console, new String[] {"marks", "Nobody", "5"});
-    verify(console, times(2)).sendMessage(startsWith("§cUsage: /tr dungeon marks"));
+    verify(console, times(2)).sendMessage(Said.starts("Usage: /tr dungeon marks"));
     when(runs.lockers()).thenReturn(null);
     c.run(console, new String[] {"marks", "Ann", "5"});
-    verify(console, times(3)).sendMessage(startsWith("§cUsage: /tr dungeon marks"));
+    verify(console, times(3)).sendMessage(Said.starts("Usage: /tr dungeon marks"));
     when(runs.lockers()).thenReturn(lockers);
 
     assertEquals(List.of("give"), c.complete(new String[] {"locker", "g"}));
@@ -481,7 +482,7 @@ class DungeonRunCommandsTest {
     DungeonCommand dc = new DungeonCommand(m);
     CommandSender staff = mock(CommandSender.class);
     dc.run(staff, new String[] {"allies"});
-    verify(staff).sendMessage("§cThe ally filter is not running.");
+    verify(staff).sendMessage(Said.text("The ally filter is not running."));
     var heal = mock(io.lumine.mythic.core.skills.mechanics.HealMechanic.class);
     when(heal.getConfigLine()).thenReturn("heal{}");
     io.lumine.mythic.bukkit.MythicBukkit mythic = mock(io.lumine.mythic.bukkit.MythicBukkit.class);
@@ -494,7 +495,7 @@ class DungeonRunCommandsTest {
       server.getScheduler().performTicks(101);
       server.getScheduler().performTicks(1200);
       dc.run(staff, new String[] {"allies"});
-      verify(staff).sendMessage("§aAlly filter: 1 mechanics: 1 help, 0 harm, 1 filtered");
+      verify(staff).sendMessage(Said.text("Ally filter: 1 mechanics: 1 help, 0 harm, 1 filtered"));
     }
     // a drunk ward stops an aura on a player playing a run
     RunManager real = m.runs;
@@ -520,11 +521,11 @@ class DungeonRunCommandsTest {
         new java.util.TreeMap<>(Map.of(1, 1.0)), 4, Map.of("potion", potion), 0, 0, 0));
     CommandSender console = mock(CommandSender.class);
     c.run(console, new String[] {"supplies"});
-    verify(console).sendMessage("§cDungeon lockers are off.");
+    verify(console).sendMessage(Said.text("The dungeon lockers are shut right now."));
     var lockers = mock(net.tfminecraft.trialrooms.dungeon.locker.LockerService.class);
     when(runs.lockers()).thenReturn(lockers);
     c.run(console, new String[] {"supplies"});
-    verify(console).sendMessage("§cOnly a player has supplies.");
+    verify(console, atLeastOnce()).sendMessage(Said.text("Only players can use this command."));
     var ann = server.addPlayer("Ann");
     server.addPlayer("Bob");
     var l = new net.tfminecraft.trialrooms.dungeon.locker.Locker();
@@ -533,22 +534,22 @@ class DungeonRunCommandsTest {
     assertInstanceOf(net.tfminecraft.trialrooms.dungeon.supply.SupplyMenu.class,
         ann.getOpenInventory().getTopInventory().getHolder());
     c.run(console, new String[] {"supplies", "give", "Ann", "potion"});
-    verify(console).sendMessage("§cYou don't have permission to use this command.");
+    verify(console).sendMessage(Said.text("You don't have permission to do that."));
     when(console.hasPermission(RunManager.STAFF_PERMISSION)).thenReturn(true);
     c.run(console, new String[] {"supplies", "give", "Ann"});
-    verify(console).sendMessage("§cUsage: /tr dungeon supplies give <player> <supply> [amount]");
+    verify(console).sendMessage(Said.text("Usage: /tr dungeon supplies give <player> <supply> [amount]"));
     for (String[] bad : java.util.List.of(new String[] {"supplies", "give", "Nobody", "potion"},
         new String[] {"supplies", "give", "Bob", "potion"}, new String[] {"supplies", "give", "Ann", "nothing"},
         new String[] {"supplies", "give", "Ann", "potion", "0"})) {
       c.run(console, bad);
     }
-    verify(console, times(4)).sendMessage("§cNo such online player with a locker, or no such supply (potion).");
+    verify(console, times(4)).sendMessage(Said.text("No such online player with a locker, or no such supply. Supplies: potion"));
     c.run(console, new String[] {"supplies", "give", "Ann", "potion", "lots"});
-    verify(console).sendMessage("§cThe locker could not be saved; nothing changed.");
+    verify(console).sendMessage(Said.text("The locker could not be saved; nothing changed."));
     assertEquals(1, l.supplies("potion"), "one when the amount is no number");
     when(lockers.saveLocker(ann, l)).thenReturn(true);
     c.run(console, new String[] {"supplies", "give", "Ann", "potion", "3"});
-    verify(console).sendMessage("§aGave Ann 3 Health Potion (in their locker, not packed).");
+    verify(console).sendMessage(Said.text("Gave Ann 3 Health Potion (in their locker, not packed)."));
     assertEquals(4, l.supplies("potion"));
     assertEquals(java.util.List.of("give"), c.complete(new String[] {"supplies", "g"}));
     assertEquals(java.util.List.of(), c.complete(new String[] {"supplies", "x"}));
@@ -560,47 +561,47 @@ class DungeonRunCommandsTest {
   void staffWatchEnemyAttacks() {
     CommandSender console = mock(CommandSender.class);
     c.run(console, new String[] {"mobtest", "x"});
-    verify(console).sendMessage("§eUsage (in game): /tr dungeon mobtest <mob> [tier 1-4] [leader]");
+    verify(console).sendMessage(Said.text("Usage: /tr dungeon mobtest <mob> [tier 1-4] [leader] (in game)"));
     Player p = mock(Player.class);
     when(p.getLocation()).thenReturn(new org.bukkit.Location(null, 0, 64, 0, 0, 0));
     c.run(p, new String[] {"mobtest"});
-    verify(p).sendMessage("§eUsage (in game): /tr dungeon mobtest <mob> [tier 1-4] [leader]");
+    verify(p).sendMessage(Said.text("Usage: /tr dungeon mobtest <mob> [tier 1-4] [leader] (in game)"));
     c.run(p, new String[] {"mobtest", "m", "x"});
-    verify(p).sendMessage("§cThe tier must be a whole number.");
+    verify(p).sendMessage(Said.text("The tier must be a whole number."));
     c.run(p, new String[] {"mobtest", "Nope"});
-    verify(p).sendMessage("§cThere is no mob Nope.");
+    verify(p).sendMessage(Said.text("There is no mob Nope."));
     when(module.mobTest(eq("Dungeon_Seithr_Soldier"), any(), eq(3), eq(true))).thenReturn(mock(org.bukkit.entity.Zombie.class));
     c.run(p, new String[] {"mobtest", "Dungeon_Seithr_Soldier", "3", "leader"});
-    verify(p).sendMessage("§aDungeon_Seithr_Soldier at level 3 as a leader. §7Its attacks show with /tr dungeon attacks.");
+    verify(p).sendMessage(Said.text("Dungeon_Seithr_Soldier at level 3 as a leader. Its attacks show with /tr dungeon attacks."));
     when(module.mobTest(eq("Dungeon_Seithr_Soldier"), any(), eq(0), eq(false))).thenReturn(mock(org.bukkit.entity.Zombie.class));
     c.run(p, new String[] {"mobtest", "Dungeon_Seithr_Soldier", "0", "x"});
-    verify(p).sendMessage("§aDungeon_Seithr_Soldier at level 1. §7Its attacks show with /tr dungeon attacks.");
+    verify(p).sendMessage(Said.text("Dungeon_Seithr_Soldier at level 1. Its attacks show with /tr dungeon attacks."));
     c.run(console, new String[] {"attacks"});
-    verify(console).sendMessage("§a0 enemy attacks under way.");
+    verify(console).sendMessage(Said.text("0 enemy attacks under way."));
     var attacks = mock(net.tfminecraft.trialrooms.dungeon.combat.Attacks.class);
     when(attacks.describe()).thenReturn(List.of("Soldier: cleave WINDUP"));
     when(module.attacks()).thenReturn(attacks);
     c.run(console, new String[] {"attacks"});
-    verify(console).sendMessage("§a1 enemy attacks under way.");
-    verify(console).sendMessage("§7Soldier: cleave WINDUP");
+    verify(console).sendMessage(Said.text("1 enemy attacks under way."));
+    verify(console).sendMessage(Said.text("Soldier: cleave WINDUP"));
   }
 
   @Test
   void playersSeeTheirSetBonuses() {
     CommandSender console = mock(CommandSender.class);
     c.run(console, new String[] {"sets"});
-    verify(console).sendMessage("§cOnly players wear dungeon gear.");
+    verify(console, atLeastOnce()).sendMessage(Said.text("Only players can use this command."));
     Player p = mock(Player.class);
     c.run(p, new String[] {"sets"});
     var gear = mock(net.tfminecraft.trialrooms.dungeon.gear.GearService.class);
     when(module.gear()).thenReturn(gear);
     when(gear.result(p)).thenReturn(net.tfminecraft.trialrooms.dungeon.gear.GearBonuses.Result.NONE);
     c.run(p, new String[] {"sets"});
-    verify(p, times(2)).sendMessage("§7No set bonuses: wear dungeon gear in a dungeon.");
+    verify(p, times(2)).sendMessage(Said.text("No set bonuses: wear dungeon gear in a dungeon."));
     when(gear.result(p)).thenReturn(new net.tfminecraft.trialrooms.dungeon.gear.GearBonuses.Result(Map.of(), List.of(),
         List.of("Delver armour: 2 of 4")));
     c.run(p, new String[] {"sets"});
-    verify(p).sendMessage("§7Delver armour: 2 of 4");
+    verify(p).sendMessage(Said.text("■ Delver armour: 2 of 4"));
   }
 
   @Test
@@ -612,14 +613,14 @@ class DungeonRunCommandsTest {
     c.run(p, new String[] {"insure"});
     verify(runs).openInsurance(p);
     c.run(console, new String[] {"finds"});
-    verify(console).sendMessage("§cOnly players hold finds.");
+    verify(console, atLeastOnce()).sendMessage(Said.text("Only players can use this command."));
     c.run(console, new String[] {"losses"});
-    verify(console).sendMessage("§cUsage: /tr dungeon losses <player>");
+    verify(console).sendMessage(Said.text("Usage: /tr dungeon losses <player>"));
     c.run(console, new String[] {"losses", "Nobody"});
-    verify(console, times(2)).sendMessage("§cUsage: /tr dungeon losses <player>");
+    verify(console, times(2)).sendMessage(Said.text("Usage: /tr dungeon losses <player>"));
     var ann = server.addPlayer("Ann");
     c.run(console, new String[] {"losses", "Ann"});
-    verify(console).sendMessage("§7Ann has lost nothing in dungeons (that is still logged).");
+    verify(console).sendMessage(Said.text("Ann has lost nothing in dungeons (that is still logged)."));
     var find = new net.tfminecraft.trialrooms.dungeon.run.RunRewards.Find(
         net.tfminecraft.trialrooms.dungeon.run.RunRewards.Moment.BOSS, 0, "Rimebound Ring", 52, 0, false, List.of(),
         List.of(), true);
@@ -632,28 +633,28 @@ class DungeonRunCommandsTest {
     when(runs.losses(ann.getUniqueId())).thenReturn(losses);
     var player = server.addPlayer("Staff");
     c.run(player, new String[] {"losses", "Ann"});
-    String first = player.nextMessage();
-    assertTrue(first.startsWith("§6Dungeon losses of Ann"), first);
+    String first = Said.next(player);
+    assertTrue(first.startsWith("Dungeon losses of Ann"), first);
     int lines = 0;
     String last = null;
-    for (String m; (m = player.nextMessage()) != null; lines++) {
+    for (String m; (m = Said.next(player)) != null; lines++) {
       last = m;
     }
     assertEquals(10, lines, "the latest ten");
     assertTrue(last.contains("#12") && last.contains("(given back)"), last);
     // giving one back
     c.run(console, new String[] {"restore", "Ann"});
-    verify(console).sendMessage(startsWith("§cUsage: /tr dungeon restore"));
+    verify(console).sendMessage(Said.starts("Usage: /tr dungeon restore"));
     c.run(console, new String[] {"restore", "Ann", "x"});
     c.run(console, new String[] {"restore", "Nobody", "3"});
-    verify(console, times(3)).sendMessage(startsWith("§cUsage: /tr dungeon restore"));
+    verify(console, times(3)).sendMessage(Said.starts("Usage: /tr dungeon restore"));
     c.run(console, new String[] {"restore", "Ann", "3"});
-    verify(console).sendMessage("§cNo loss #3 to give back (wrong id, or given back already).");
+    verify(console).sendMessage(Said.text("No loss #3 to give back (wrong id, or given back already)."));
     when(runs.restoreLoss(ann.getUniqueId(), 3)).thenReturn(losses.get(2));
     c.run(console, new String[] {"restore", "Ann", "3"});
-    verify(console).sendMessage(startsWith("§aLoss #3 given back"));
+    verify(console).sendMessage(Said.starts("Loss #3 given back"));
     ann.disconnect();
     c.run(console, new String[] {"restore", "Ann", "3"});
-    verify(console, times(2)).sendMessage(startsWith("§aLoss #3 given back"));
+    verify(console, times(2)).sendMessage(Said.starts("Loss #3 given back"));
   }
 }

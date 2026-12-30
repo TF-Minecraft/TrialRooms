@@ -1,31 +1,25 @@
 package net.tfminecraft.trialrooms.dungeon.run;
 
+import net.tfminecraft.trialrooms.Texts;
+
 /** The weekly affixes: one modifier on Hard, two on Nightmare, the same for everyone each week. */
 public enum WeeklyAffix {
     /** Ordinary enemies have more health. */
-    FORTIFIED("Fortified", "ordinary enemies are tougher"),
+    FORTIFIED,
     /** Bosses have more health and hit harder. */
-    TYRANNICAL("Tyrannical", "bosses are tougher and hit harder"),
+    TYRANNICAL,
     /** Every enemy bursts soon after it dies. */
-    VOLATILE("Volatile", "every enemy bursts soon after it dies: step away from the remains"),
+    VOLATILE,
     /** Wounded enemies hit harder. */
-    RAGING("Raging", "badly wounded enemies hit much harder: finish them fast"),
+    RAGING,
     /** Each death makes the enemies nearby stronger. */
-    BOLSTERING("Bolstering", "each enemy that dies makes those near it stronger: kill them together");
-
-    private final String title;
-    private final String hint;
-
-    WeeklyAffix(String title, String hint) {
-        this.title = title;
-        this.hint = hint;
-    }
+    BOLSTERING;
 
     public String title() {
-        return title;
+        return Texts.word("weekly." + name().toLowerCase(java.util.Locale.ROOT) + ".title");
     }
 
     public String hint() {
-        return hint;
+        return Texts.word("weekly." + name().toLowerCase(java.util.Locale.ROOT) + ".hint");
     }
 }

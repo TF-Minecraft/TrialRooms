@@ -101,7 +101,7 @@ class EventsTest {
     assertFalse(a.getBossBars().isEmpty(), "a bar fills while lighting");
     h.ticks(1);
     assertTrue(ev.lit[0]);
-    assertTrue(h.said(a, "lights a brazier. §7(1 of 2)"));
+    assertTrue(h.said(a, "lights a brazier. (1 of 2)"));
     click(a, p0);
     assertTrue(ev.lighting.isEmpty(), "a burning brazier needs no more");
     // someone gone, someone lit it first: the lighting stops

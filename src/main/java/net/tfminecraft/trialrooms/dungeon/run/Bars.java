@@ -29,15 +29,15 @@ final class Bars {
     private final Map<UUID, Shown> shown = new HashMap<>();
 
     /** Shows or updates a player's bar; progress runs from 0 to 1. */
-    void show(Player p, String text, double progress, BossBar.Color color, long now) {
+    void show(Player p, Component text, double progress, BossBar.Color color, long now) {
         float value = (float) Math.max(0, Math.min(1, progress));
         Shown s = shown.get(p.getUniqueId());
         if (s == null) {
-            s = new Shown(BossBar.bossBar(Component.text(text), value, color, BossBar.Overlay.PROGRESS));
+            s = new Shown(BossBar.bossBar(text, value, color, BossBar.Overlay.PROGRESS));
             shown.put(p.getUniqueId(), s);
             p.showBossBar(s.bar);
         } else {
-            s.bar.name(Component.text(text));
+            s.bar.name(text);
             s.bar.progress(value);
             s.bar.color(color);
         }

@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.logging.Logger;
+import net.tfminecraft.trialrooms.Said;
 import net.tfminecraft.trialrooms.TrialRooms;
 import net.tfminecraft.trialrooms.dungeon.generator.DungeonLayout;
 import net.tfminecraft.trialrooms.manager.CommandManager;
@@ -320,24 +321,24 @@ class DungeonModuleTest {
     DungeonCommand c = new DungeonCommand(m);
     CommandSender console = mock(CommandSender.class);
     c.run(console, new String[0]);
-    verify(console).sendMessage(DungeonCommand.USAGE);
+    verify(console).sendMessage(Said.starts("Usage: /tr dungeon <map|preview|start> <recipe>"));
     c.run(console, new String[] {"map"});
     c.run(console, new String[] {"map", "delve_greybox", "x"});
-    verify(console).sendMessage("§cThe seed must be a whole number.");
+    verify(console).sendMessage(Said.text("The seed must be a whole number."));
     c.run(console, new String[] {"map", "nope"});
-    verify(console).sendMessage("§cUnknown recipe: nope");
+    verify(console).sendMessage(Said.text("Unknown recipe: nope"));
     c.run(console, new String[] {"MAP", "delve_greybox", "4"});
-    verify(console).sendMessage(startsWith("§adelve_greybox seed 4: "));
+    verify(console).sendMessage(Said.starts("delve_greybox seed 4: "));
     c.run(console, new String[] {"map", "delve_greybox"});
     c.run(console, new String[] {"preview", "delve_greybox", "4"});
     server.getScheduler().performTicks(40);
-    verify(console).sendMessage(startsWith("§aPreview built at "));
+    verify(console).sendMessage(Said.starts("Preview built at "));
     Player player = mock(Player.class);
     c.run(player, new String[] {"preview", "delve_greybox", "5"});
     server.getScheduler().performTicks(40);
     verify(player).teleport(any(Location.class));
     c.run(console, new String[] {"clear"});
-    verify(console).sendMessage("§aCleared 2 dungeon previews.");
+    verify(console).sendMessage(Said.text("Cleared 2 dungeon previews."));
     // a preview that fails (structures can no longer be read)
     m.reload();
     try {
@@ -347,16 +348,16 @@ class DungeonModuleTest {
     }
     c.run(console, new String[] {"preview", "delve_greybox", "6"});
     server.getScheduler().performTicks(5);
-    verify(console).sendMessage(startsWith("§cPreview failed: "));
+    verify(console).sendMessage(Said.starts("Preview failed: "));
     c.run(console, new String[] {"reload"});
-    verify(console).sendMessage(startsWith("§aDungeons reloaded: 2 kits, 4 recipes, 0 problems."));
+    verify(console).sendMessage(Said.starts("Dungeons reloaded: 2 kits, 4 recipes, 0 problems."));
     try {
       Files.writeString(data.resolve("dungeons/recipes.yml"), "bad:\n  trunk: x\n");
     } catch (IOException e) {
       fail(e);
     }
     c.run(console, new String[] {"reload"});
-    verify(console).sendMessage(startsWith("§c- recipe bad"));
+    verify(console).sendMessage(Said.starts("■ recipe bad"));
     assertEquals(List.of("map", "marks", "mobtest"), c.complete(new String[] {"M"}));
     assertEquals(List.of(), c.complete(new String[] {"map", "z"}));
     assertEquals(List.of(), c.complete(new String[] {"clear", ""}));
@@ -383,11 +384,11 @@ class DungeonModuleTest {
       Command cmd = mock(Command.class);
       CommandSender noPerm = mock(CommandSender.class);
       assertTrue(cm.onCommand(noPerm, cmd, "tr", new String[] {"dungeon", "clear"}));
-      verify(noPerm).sendMessage("§cYou don't have permission to use this command.");
+      verify(noPerm).sendMessage(Said.text("You don't have permission to do that."));
       CommandSender staff = mock(CommandSender.class);
       when(staff.hasPermission("trialrooms.admin")).thenReturn(true);
       assertTrue(cm.onCommand(staff, cmd, "tr", new String[] {"DUNGEON", "clear"}));
-      verify(staff).sendMessage("§aCleared 0 dungeon previews.");
+      verify(staff).sendMessage(Said.text("Cleared 0 dungeon previews."));
       var p = server.addPlayer();
       p.setOp(true);
       assertEquals(List.of("dungeon"), cm.onTabComplete(p, cmd, "tr", new String[] {"d"}));

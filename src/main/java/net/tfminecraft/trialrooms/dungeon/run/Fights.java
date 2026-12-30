@@ -31,6 +31,7 @@ import org.bukkit.scheduler.BukkitTask;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.tfminecraft.trialrooms.Texts;
 import net.tfminecraft.trialrooms.dungeon.fight.Affix;
 import net.tfminecraft.trialrooms.dungeon.fight.BossDef;
 import net.tfminecraft.trialrooms.dungeon.fight.BossFight;
@@ -322,8 +323,7 @@ final class Fights {
         startWave(ar, enc, 0, now);
         int first = enc.waveSize;
         for (Player p : inRoom(ar, room)) {
-            p.sendMessage("§cThe doors seal. §7" + (waves > 1 ? "Wave 1 of " + waves + ": " : "Enemies: ") + first
-                    + ".");
+            Texts.warning(waves > 1 ? "fight.seal-waves" : "fight.seal", "waves", waves, "count", first).send(p);
         }
     }
 
@@ -402,8 +402,7 @@ final class Fights {
         }
         bring(enc);
         if (w > 0) {
-            runs.tellRoom(ar, enc.room, "§cWave " + (w + 1) + " of " + enc.plan.waves().size() + ": §7" + enc.waveSize
-                    + " enemies.");
+            runs.tellRoom(ar, enc.room, Texts.warning("fight.wave", "wave", (w + 1), "waves", enc.plan.waves().size(), "count", enc.waveSize));
         }
     }
 
@@ -425,7 +424,7 @@ final class Fights {
             enc.elites.put(mob.getUniqueId(), s.affix());
             String name = s.affix().title() + " " + baseName(mob);
             name(enc, mob, Component.text(name, NamedTextColor.GOLD));
-            runs.tellRoom(ar, enc.room, "§6A " + name + " leads this pack: §7it " + s.affix().hint() + ".");
+            runs.tellRoom(ar, enc.room, Texts.info("fight.leader", "name", name, "hint", s.affix().hint()));
         }
         scale(mob, health(ar, factor));
     }
@@ -557,12 +556,12 @@ final class Fights {
         name(enc, living, Component.text(def.name(), NamedTextColor.DARK_RED));
         enc.boss = new BossFight(def, ar.kit.fights().tuning(), now);
         enc.bossMob = living;
-        enc.bar = BossBar.bossBar(Component.text(def.name()), 1f, BossBar.Color.RED, BossBar.Overlay.NOTCHED_10);
+        enc.bar = BossBar.bossBar(Texts.part("bar.boss", "boss", def.name()), 1f, BossBar.Color.RED, BossBar.Overlay.NOTCHED_10);
         for (Player p : runs.online(ar)) {
             p.showBossBar(enc.bar);
             p.playSound(living.getLocation(), "minecraft:entity.wither.spawn", 0.6f, 1f);
         }
-        runs.tell(ar, "§4" + def.name() + " awakens.");
+        runs.tell(ar, Texts.warning("boss.awakens", "boss", def.name()));
         if (def.phases().getFirst().adds() > 0) {
             spawnAdds(ar, enc, def.phases().getFirst().adds());
         }
@@ -649,9 +648,7 @@ final class Fights {
         Location at = new Location(runs.world(), from[0], from[1], from[2]);
         for (Player p : inRoom(ar, enc.room)) {
             Location l = p.getLocation();
-            RunManager.notice(p, "§eMore enemies come in " + t.waveWarningSeconds() + " seconds, "
-                    + RunGeometry.direction(l.getX(), l.getY(), l.getZ(), l.getYaw(), from[0], from[1], from[2])
-                    + ".");
+            RunManager.notice(p, Texts.info("fight.more-coming", "seconds", t.waveWarningSeconds(), "where", RunGeometry.direction(l.getX(), l.getY(), l.getZ(), l.getYaw(), from[0], from[1], from[2])));
             p.playSound(at, "minecraft:item.goat_horn.sound.0", 1f, 1f);
         }
     }
@@ -664,7 +661,7 @@ final class Fights {
                 if (shieldUp(enc, e)) {
                     fx.burst(e.getLocation());
                 } else if (enc.shieldDown.add(e.getUniqueId())) {
-                    runs.tellRoom(ar, enc.room, "§aThe " + baseName(e) + "'s shield falls.");
+                    runs.tellRoom(ar, enc.room, Texts.success("fight.shield-falls", "name", baseName(e)));
                 }
             } else if (a == Affix.RALLYING && now >= enc.nextRally.getOrDefault(e.getUniqueId(), 0L)
                     && !enc.coming(enc.waveOf.get(e.getUniqueId()))) { // (a rally waits for its whole pack)
@@ -744,7 +741,7 @@ final class Fights {
                             false, false));
                 }
             }
-            runs.tellRoom(ar, enc.room, "§7" + (enc.alive.size() == 1 ? "One enemy left." : "Two enemies left."));
+            runs.tellRoom(ar, enc.room, Texts.info(enc.alive.size() == 1 ? "fight.one-left" : "fight.two-left"));
         }
     }
 
@@ -778,7 +775,7 @@ final class Fights {
         }
         FightTuning t = ar.kit.fights().tuning();
         if (boss.enrage(now)) {
-            runs.tell(ar, "§4" + name + " is enraged: it hits harder and calls for aid.");
+            runs.tell(ar, Texts.warning("boss.enraged", "boss", name));
             runs.event(ar, "boss " + boss.def().id() + " enraged");
         }
         if (boss.enrageAdds(now, enc.adds.size() + enc.coming.size())) {
@@ -806,9 +803,8 @@ final class Fights {
                 Location l = target.getLocation();
                 telegraph(enc, new Telegraph(Telegraph.Kind.SLAM, l.getX(), l.getY(), l.getZ(), t.slamRadius(), now,
                         now + (long) (t.slamSeconds() * 1000)));
-                runs.tellRoom(ar, enc.room, "§c" + name + " raises its weapon over " + target.getName() + "!");
-                target.sendMessage("§cIt slams where you stand in " + (int) Math.ceil(t.slamSeconds())
-                        + " seconds: move away!");
+                runs.tellRoom(ar, enc.room, Texts.warning("boss.slam", "boss", name, "player", target.getName()));
+                Texts.warning("boss.slam-you", "seconds", (int) Math.ceil(t.slamSeconds())).send(target);
             }
             case SHOCKWAVE -> {
                 Location l = mob.getLocation();
@@ -820,14 +816,14 @@ final class Fights {
                 }
                 telegraph(enc, new Telegraph(Telegraph.Kind.SHOCKWAVE, l.getX(), l.getY(), l.getZ(),
                         t.shockwaveRadius(), now, now + (long) (t.shockwaveSeconds() * 1000)));
-                runs.tellRoom(ar, enc.room, "§c" + name + " gathers its strength: get away from it!");
+                runs.tellRoom(ar, enc.room, Texts.warning("boss.shockwave", "boss", name));
                 for (Player p : inRoom(ar, enc.room)) {
                     p.playSound(l, "minecraft:block.beacon.power_select", 1f, 0.6f);
                 }
             }
             default -> {
                 spawnAdds(ar, enc, t.rallyCallAdds());
-                runs.tellRoom(ar, enc.room, "§6" + name + " calls for aid.");
+                runs.tellRoom(ar, enc.room, Texts.warning("boss.calls", "boss", name));
                 enc.boss.resolved(now);
             }
         }
@@ -1034,11 +1030,10 @@ final class Fights {
         if (phase != null) {
             mob.setHealth(Math.min(full, Math.max(1, full * phase.at() / 100.0)));
             int n = boss.phase() + 1;
-            enc.bar.name(Component.text(name + " - phase " + n));
+            enc.bar.name(Texts.part("bar.boss-phase", "boss", name, "phase", n));
             runs.event(ar, "boss " + boss.def().id() + " phase " + n + " at " + (now - boss.startMs()) / 1000 + "s");
             for (Player p : inRoom(ar, enc.room)) {
-                RunManager.notice(p, "§6" + name + " staggers, then fights on harder. §7(phase " + n + " of "
-                        + boss.def().phases().size() + ")");
+                RunManager.notice(p, Texts.info("boss.phase", "boss", name, "phase", n, "phases", boss.def().phases().size()));
                 p.playSound(mob.getLocation(), "minecraft:entity.ravager.roar", 1f, 0.8f);
             }
             if (phase.adds() > 0) {
@@ -1108,7 +1103,7 @@ final class Fights {
                 Location l = mob.getLocation();
                 telegraph(enc, new Telegraph(Telegraph.Kind.BURST, l.getX(), l.getY(), l.getZ(), t.burstRadius(), now,
                         now + (long) (t.burstSeconds() * 1000)));
-                runs.tellRoom(ar, enc.room, "§cThe " + baseName(mob) + "'s remains crackle: step away!");
+                runs.tellRoom(ar, enc.room, Texts.warning("fight.remains", "name", baseName(mob)));
             }
         }
     }
@@ -1135,7 +1130,7 @@ final class Fights {
             }
         }
         if (any) {
-            runs.tellRoom(ar, enc.room, "§5The enemies nearby grow stronger.");
+            runs.tellRoom(ar, enc.room, Texts.warning("fight.stronger"));
         }
     }
 

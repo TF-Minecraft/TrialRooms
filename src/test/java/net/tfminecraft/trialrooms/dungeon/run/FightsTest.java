@@ -36,6 +36,7 @@ import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
 import net.kyori.adventure.text.Component;
+import net.tfminecraft.trialrooms.Said;
 import net.tfminecraft.trialrooms.dungeon.DungeonModule;
 import net.tfminecraft.trialrooms.dungeon.fight.Affix;
 import net.tfminecraft.trialrooms.dungeon.fight.BossDef;
@@ -244,7 +245,7 @@ class FightsTest {
   List<String> messages(PlayerMock p) {
     List<String> out = new ArrayList<>();
     String m;
-    while ((m = p.nextMessage()) != null) {
+    while ((m = Said.next(p)) != null) {
       out.add(m);
     }
     for (var c = p.nextActionBar(); c != null; c = p.nextActionBar()) { // (fight news goes on the action bar)
@@ -300,7 +301,7 @@ class FightsTest {
     ticks(1);
     assertTrue(enc.nextWaveAtMs > 0);
     List<String> warned = messages(a);
-    assertTrue(warned.stream().anyMatch(m -> m.contains("More enemies come in 5 seconds") && m.contains("block")),
+    assertTrue(warned.stream().anyMatch(m -> m.contains("More enemies in 5s") && m.contains("block")),
         warned.toString());
     ticks(1);
     assertEquals(0, enc.wave, "still waiting for the warning to run out");
@@ -509,7 +510,7 @@ class FightsTest {
     RunManager.ActiveRun ar = enter(a, room(RoomType.COMBAT));
     assertEquals(List.of(WeeklyAffix.FORTIFIED), ar.affixes);
     assertSame(cfg, ar.affixConfig);
-    assertTrue(said(a, "This week: Fortified §7(ordinary enemies are tougher)"));
+    assertTrue(said(a, "This week: Fortified (ordinary enemies are tougher)"));
   }
 
   @Test
@@ -1051,7 +1052,7 @@ class FightsTest {
     assertNotNull(enc);
     assertFalse(spawned.stream().anyMatch(m -> "Skeleton".equals(m.getName()) && false));
     // Bo is held in the fight; tell only those in the room
-    runs.tellRoom(ar, 0, "nobody here");
+    runs.tellRoom(ar, 0, Said.message("nobody here"));
     // a mob found dead but still valid is dropped; an enemy without a body to glow, two left, the nearest named
     List<Entity> all = new ArrayList<>(enc.alive);
     Entity plain = mock(Entity.class);
@@ -1120,7 +1121,7 @@ class FightsTest {
     assertTrue(size > 2 * Fights.PER_TICK, "a wave of " + size);
     assertEquals(Fights.PER_TICK, enc.alive.size());
     assertEquals(size, enc.standing());
-    assertTrue(said(a, ": " + size + "."), "players are told of all of them");
+    assertTrue(said(a, ": " + size + " enemies."), "players are told of all of them");
     // the first ones fall at once: the rest still count, so no next wave, no glow, no open room
     new ArrayList<>(enc.alive).forEach(this::kill);
     Entity elite = mob(at(middle(fight)), "Elite");
@@ -1161,6 +1162,24 @@ class FightsTest {
     server.getScheduler().performTicks(enc.waveSize);
     assertEquals(0, enc.waveSize);
     assertEquals(0, enc.standing());
+    // one of no wave still to come: the fight isn't over, and no wave waits for it
+    enc.coming.add(new Fights.Coming(Fights.OWN_WAVE, () -> { }));
+    enc.wave = enc.plan.waves().size() - 1;
+    assertTrue(enc.alive.isEmpty());
+    assertFalse(enc.done());
+    assertTrue(enc.coming(Fights.OWN_WAVE));
+    assertFalse(enc.coming(0));
+    enc.coming.clear();
+    assertTrue(enc.done());
+    enc.telegraphs.add(new Fights.Active(new net.tfminecraft.trialrooms.dungeon.fight.Telegraph(
+        net.tfminecraft.trialrooms.dungeon.fight.Telegraph.Kind.BURST, 0, 0, 0, 1, 0, 1)));
+    assertFalse(enc.done(), "a burst is still to land");
+    enc.telegraphs.clear();
+    enc.hold = () -> true;
+    assertFalse(enc.done(), "the room's event is not over");
+    enc.hold = () -> false;
+    enc.wave = -1;
+    assertFalse(enc.done(), "a wave is still to come");
     // the run ends with enemies still to come
     enc.coming.add(new Fights.Coming(0, () -> fail("the run is over")));
     runs.end(only(), false, null);

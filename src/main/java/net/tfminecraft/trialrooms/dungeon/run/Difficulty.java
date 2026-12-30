@@ -2,6 +2,8 @@ package net.tfminecraft.trialrooms.dungeon.run;
 
 import java.util.ArrayList;
 import java.util.List;
+import net.tfminecraft.trialrooms.Texts;
+import net.tfminecraft.tlibs.feedback.Message;
 
 /**
  * One difficulty of a dungeon, chosen at the gate. A harder one plays at a higher tier (bigger
@@ -67,41 +69,39 @@ public record Difficulty(String id, String name, int tier, double health, double
     }
 
     /** Its loot rules, as players read them (on the gate's screen and at the start of a run). */
-    public List<String> lootRules() {
-        List<String> out = new ArrayList<>();
+    public List<Message> lootRules() {
+        List<Message> out = new ArrayList<>();
         if (banking != null) {
             List<String> at = new ArrayList<>();
             if (banking.every() > 0) {
-                at.add("every " + banking.every() + " cleared fight rooms");
+                at.add(Texts.word("rules.every-fights", "rooms", banking.every()));
             }
             if (banking.treasure()) {
-                at.add("in treasure rooms");
+                at.add(Texts.word("rules.in-treasure"));
             }
             if (banking.rest()) {
-                at.add("at the rest room");
+                at.add(Texts.word("rules.at-rest"));
             }
             if (at.isEmpty()) {
-                out.add("What you find comes home only if the boss falls.");
+                out.add(Texts.info("rules.boss-only"));
             } else {
                 String last = at.remove(at.size() - 1);
-                out.add("What you find is banked " + (at.isEmpty() ? last : String.join(", ", at) + " and " + last) + ".");
-                out.add(banking.keep() >= 1 ? "If the run fails, you keep all you banked."
-                        : banking.keep() <= 0 ? "If the run fails, what you banked is lost too."
-                        : "If the run fails, each banked find has a " + Math.round(banking.keep() * 100)
-                                + "% chance to come home.");
+                out.add(Texts.info("rules.banked", "where", at.isEmpty() ? last
+                        : Texts.word("rules.and", "first", String.join(", ", at), "last", last)));
+                out.add(Texts.info(banking.keep() >= 1 ? "rules.keep-all" : banking.keep() <= 0 ? "rules.keep-none"
+                        : "rules.keep-some", "percent", Math.round(banking.keep() * 100)));
             }
-            out.add("Fall, and what you carry is lost.");
+            out.add(Texts.info("rules.fall"));
             if (banking.exit() > 0) {
-                out.add("Some treasure rooms hold a way out: leave alone, with finds worth up to half of what you"
-                        + " would lose.");
+                out.add(Texts.info("rules.way-out"));
             }
         }
         if (gearAtRisk) {
-            out.add("Your worn dungeon gear is at stake: fall, and it is destroyed.");
+            out.add(Texts.warning("rules.gear"));
         }
         if (boost > 1) {
-            out.add("Item chances and marks x" + (boost == Math.floor(boost) ? String.valueOf((int) boost) : String.valueOf(boost))
-                    + " for the risk.");
+            out.add(Texts.info("rules.boost", "factor",
+                    boost == Math.floor(boost) ? String.valueOf((int) boost) : String.valueOf(boost)));
         }
         return out;
     }

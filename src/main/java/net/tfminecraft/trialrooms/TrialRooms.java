@@ -36,6 +36,7 @@ public class TrialRooms extends JavaPlugin{
     public void onEnable() {
         instance = this;
         persistenceReady = false;
+        Texts.load(this);
         createConfigs();
         loadConfigs();
         spawnerManager = new SpawnerManager(this);

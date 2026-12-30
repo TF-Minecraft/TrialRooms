@@ -5,6 +5,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import net.tfminecraft.trialrooms.Texts;
+import net.tfminecraft.tlibs.feedback.Message;
+import net.kyori.adventure.text.Component;
 
 /** What each member did in one run: for the summary at its end, the run log and lifetime totals. */
 final class RunStats {
@@ -36,23 +39,21 @@ final class RunStats {
      * @param names  members by uuid, in the order they entered
      * @param dealt  damage each dealt to the run's enemies
      */
-    List<String> summary(long millis, String outcome, Map<UUID, String> names, Map<UUID, Double> dealt) {
-        List<String> lines = new ArrayList<>();
-        lines.add("§6Run summary §7· §f" + Records.time(millis) + " §7· " + outcome);
+    List<Message> summary(long millis, Component outcome, Map<UUID, String> names, Map<UUID, Double> dealt) {
+        List<Message> lines = new ArrayList<>();
+        lines.add(Texts.list("summary.header", "time", Records.time(millis), "outcome", outcome));
         names.forEach((id, name) -> {
             Tally t = get(id);
-            StringBuilder b = new StringBuilder("§f").append(name).append("§7: §f").append(t.kills)
-                    .append(t.kills == 1 ? "§7 kill, §f" : "§7 kills, §f").append(Math.round(dealt.getOrDefault(id, 0.0)))
-                    .append("§7 dealt, §f").append(Math.round(t.taken)).append("§7 taken");
-            if (t.downs > 0) {
-                b.append(", §f").append(t.downs).append(t.downs == 1 ? "§7 fall" : "§7 falls");
-            }
-            if (t.revives > 0) {
-                b.append(", §f").append(t.revives).append(t.revives == 1 ? "§7 revive" : "§7 revives");
-            }
-            lines.add(b.toString());
+            lines.add(Texts.list("summary.member", "player", name, "kills", t.kills,
+                    "dealt", Math.round(dealt.getOrDefault(id, 0.0)), "taken", Math.round(t.taken),
+                    "falls", some("summary.falls", t.downs), "revives", some("summary.revives", t.revives)));
         });
         return lines;
+    }
+
+    /** A part of a member's line that is left out at nought. */
+    private static Component some(String key, int count) {
+        return count > 0 ? Texts.part(key, "count", count) : Component.empty();
     }
 
     /** A member's run as lifetime totals: one run, a win or not, and their numbers. */

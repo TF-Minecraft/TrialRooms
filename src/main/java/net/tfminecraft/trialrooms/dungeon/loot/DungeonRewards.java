@@ -16,10 +16,13 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import net.tfminecraft.trialrooms.Texts;
 import net.tfminecraft.trialrooms.dungeon.locker.Locker;
 import net.tfminecraft.trialrooms.dungeon.locker.LockerExtras;
 import net.tfminecraft.trialrooms.dungeon.locker.LockerService;
 import net.tfminecraft.trialrooms.dungeon.run.RunRewards;
+import net.tfminecraft.tlibs.feedback.Message;
+import net.tfminecraft.tlibs.feedback.Channel;
 
 /**
  * What runs hand out. Personal loot: each player rolls their own, for their own class, straight
@@ -92,10 +95,10 @@ public final class DungeonRewards implements RunRewards, LockerExtras {
                 String command = c.unlockCommand().replace("{player}", p.getName()).replace("{permission}", s.permission());
                 if (!console.test(command)) {
                     log.warning("[dungeons] the skin unlock failed: " + command);
-                    p.sendMessage("§cYou earned the " + s.name() + " skin, but it could not be unlocked. Tell staff.");
+                    Texts.error("loot.skin-failed", "skin", s.name()).send(p);
                     return;
                 }
-                p.sendMessage("§d✦ You unlocked the " + s.name() + " skin! §7Use it on your own gear in /armourshop.");
+                Texts.reward("loot.skin", "skin", s.name()).send(p);
                 p.playSound(p.getLocation(), "minecraft:ui.toast.challenge_complete", 1f, 1f);
                 return;
             }
@@ -154,12 +157,12 @@ public final class DungeonRewards implements RunRewards, LockerExtras {
             lockers.owe(l, dress(items.get(i), won.get(i).name(), List.of("Won on " + day, "By " + String.join(", ", party))));
         }
         if (!lockers.saveLocker(p, l)) {
-            p.sendMessage("§cYour trophy could not be saved yet. Tell staff.");
+            Texts.error("loot.trophy-not-saved").send(p);
             return;
         }
         for (Cosmetics.Trophy t : won) {
-            p.sendMessage(t.first() ? "§6✦ Your first win here earns a trophy: " + t.name() + "! §7It waits for you outside the dungeon."
-                    : "§6✦ A trophy: " + t.name() + "! §7It waits for you outside the dungeon.");
+            (t.first() ? Texts.reward("loot.first-trophy", "trophy", t.name())
+                    : Texts.reward("loot.trophy", "trophy", t.name())).send(p);
         }
         p.playSound(p.getLocation(), "minecraft:ui.toast.challenge_complete", 1f, 1.2f);
     }
@@ -227,10 +230,10 @@ public final class DungeonRewards implements RunRewards, LockerExtras {
         }
         if (!lockers.saveLocker(p, l)) {
             // they stay in the locker in memory, for the next save that works
-            p.sendMessage("§cYour spoils could not be saved yet. Tell staff.");
+            Texts.error("loot.spoils-not-saved").send(p);
             return;
         }
-        p.sendMessage("§eSpoils: §f" + String.join(", ", got) + " §7(yours when you leave the dungeon)");
+        Texts.reward("loot.spoils", "spoils", String.join(", ", got)).send(p);
     }
 
     /** Spoils for some hours of play, in stacks; what they are is added to {@code got} as players read it. */
@@ -278,7 +281,7 @@ public final class DungeonRewards implements RunRewards, LockerExtras {
             if (rolls) {
                 l.weekRun(recipe, l.weekRuns(recipe) + 1);
             } else {
-                p.sendMessage("§7You have had this week's loot from this dungeon: it pays marks only until the week turns.");
+                Texts.info("loot.week-done").send(p);
             }
             l.lastRun(run.toString(), rolls);
         }
@@ -353,12 +356,11 @@ public final class DungeonRewards implements RunRewards, LockerExtras {
         spoilt.forEach(s -> lockers.owe(l, s));
         if (!lockers.saveLocker(p, l)) {
             // all of it stays in the locker in memory, for the next save that works
-            p.sendMessage("§cYour finds could not be saved yet. Tell staff.");
+            Texts.error("loot.finds-not-saved").send(p);
             return;
         }
         if (pay > 0) {
-            p.sendActionBar(net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection()
-                    .deserialize("§b+" + pay + " dungeon marks §7(" + l.marks() + " in your locker)"));
+            Texts.reward("loot.marks", "marks", pay, "total", l.marks()).on(Channel.ACTION_BAR).send(p);
         }
     }
 
@@ -480,7 +482,7 @@ public final class DungeonRewards implements RunRewards, LockerExtras {
             if (rolls) {
                 l.weekRun(recipe, l.weekRuns(recipe) + 1);
             } else {
-                p.sendMessage("§7You have had this week's loot from this dungeon: it pays marks only until the week turns.");
+                Texts.info("loot.week-done").send(p);
             }
             l.lastRun(run.toString(), rolls);
         }
@@ -489,8 +491,7 @@ public final class DungeonRewards implements RunRewards, LockerExtras {
         if (pay > 0) {
             l.marks(l.marks() + pay);
             l.weekMarks(l.weekMarks() + pay);
-            p.sendActionBar(net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection()
-                    .deserialize("§b+" + pay + " dungeon marks §7(" + l.marks() + " in your locker)"));
+            Texts.reward("loot.marks", "marks", pay, "total", l.marks()).on(Channel.ACTION_BAR).send(p);
         }
         ItemStack found = null;
         if (l.lastRunRewarded()) {
@@ -509,12 +510,12 @@ public final class DungeonRewards implements RunRewards, LockerExtras {
             // Everything stays in the locker as it is in memory (the find with its marks and counters):
             // the next save that works writes it all together.
             if (id != null) {
-                p.sendMessage("§cYou found " + name(found) + "§c, but your locker could not be saved yet. Tell staff.");
+                Texts.error("loot.found-not-saved", "item", found.effectiveName()).send(p);
             }
             return;
         }
         if (found != null) {
-            p.sendMessage("§6You found " + name(found) + "§6! §7It is in your dungeon locker.");
+            Texts.reward("loot.found", "item", found.effectiveName()).send(p);
             p.playSound(p.getLocation(), "minecraft:entity.player.levelup", 1f, 1.4f);
         }
     }
@@ -579,19 +580,19 @@ public final class DungeonRewards implements RunRewards, LockerExtras {
     }
 
     @Override
-    public String buy(Player p, String item, String rarity) {
+    public Message buy(Player p, String item, String rarity) {
         RewardRules r = rules.get();
         Locker l = lockers.locker(p);
         Integer price = r == null ? null : r.prices().get(rarity);
         if (price == null || l == null) {
-            return "§cThat can't be bought.";
+            return Texts.error("shop.unavailable");
         }
         if (l.marks() < price) {
-            return "§cThat costs " + price + " marks; you have " + l.marks() + ".";
+            return Texts.error("shop.too-dear", "price", price, "marks", l.marks());
         }
         DungeonLoot.Rolled rolled = loot.roll(p, r.shopTier(), rarity, item);
         if (rolled.item() == null) {
-            return "§c" + rolled.problem();
+            return Texts.error("shop.problem", "problem", rolled.problem());
         }
         // The item and the price go to disk in one write.
         l.marks(l.marks() - price);
@@ -599,9 +600,9 @@ public final class DungeonRewards implements RunRewards, LockerExtras {
         if (!lockers.saveLocker(p, l)) {
             l.remove(id);
             l.marks(l.marks() + price);
-            return "§cThe locker could not keep it, so no marks were spent. Tell staff if this keeps happening.";
+            return Texts.error("shop.not-saved");
         }
-        return "§aBought " + name(rolled.item()) + "§a for " + price + " marks.";
+        return Texts.success("shop.bought", "item", rolled.item().effectiveName(), "price", price);
     }
 
     @Override
@@ -615,19 +616,19 @@ public final class DungeonRewards implements RunRewards, LockerExtras {
     }
 
     @Override
-    public String trade(Player p, String item, String other, String slot) {
+    public Message trade(Player p, String item, String other, String slot) {
         if (parts(p, item, other).isEmpty()) {
-            return "§cThat gun is gone.";
+            return Texts.error("trade.gone");
         }
         Locker l = lockers.locker(p);
         if (l.wornSlots().containsValue(item) || l.wornSlots().containsValue(other)) {
-            return "§cTake the worn loadout off first.";
+            return Texts.error("trade.worn");
         }
         ItemStack own = lockers.show(l, item);
         ItemStack from = lockers.show(l, other);
         ItemStack[] both = loot.guns().trade(own, from, slot);
         if (both == null) {
-            return "§cThose parts don't work together.";
+            return Texts.error("trade.no-fit");
         }
         // Both guns go to disk in one write (a rebuilt gun keeps its value).
         lockers.replace(l, item, valued(both[0], value(own)));
@@ -635,19 +636,19 @@ public final class DungeonRewards implements RunRewards, LockerExtras {
         if (!lockers.saveLocker(p, l)) {
             lockers.replace(l, item, own);
             lockers.replace(l, other, from);
-            return "§cThe locker could not keep it, so nothing changed. Tell staff if this keeps happening.";
+            return Texts.error("loadout.not-saved");
         }
-        return "§aThe guns traded parts: " + slot + ".";
+        return Texts.success("trade.done", "part", slot);
     }
 
     @Override
-    public String socket(Player p, String gem, String item) {
+    public Message socket(Player p, String gem, String item) {
         Locker l = lockers.locker(p);
         if (l == null || l.item(gem) == null || l.item(item) == null) {
-            return "§cThat gem or item is gone.";
+            return Texts.error("socket.gone");
         }
         if (l.wornSlots().containsValue(item)) {
-            return "§cTake the worn loadout off first.";
+            return Texts.error("trade.worn");
         }
         LootForge.Socketed s = loot.socket(p, lockers.show(l, item), lockers.show(l, gem));
         switch (s.result()) {
@@ -656,15 +657,15 @@ public final class DungeonRewards implements RunRewards, LockerExtras {
                 lockers.replace(l, item, valued(s.item(), value(lockers.show(l, item))));
                 l.remove(gem);
                 lockers.saveLocker(p, l);
-                return "§aThe gem is socketed.";
+                return Texts.success("socket.done");
             }
             case BROKE -> {
                 l.remove(gem);
                 lockers.saveLocker(p, l);
-                return "§cThe gem broke. The item is unharmed.";
+                return Texts.warning("socket.broke");
             }
             default -> {
-                return "§cIt doesn't fit: the item needs a free dungeon gem socket.";
+                return Texts.error("socket.no-fit");
             }
         }
     }

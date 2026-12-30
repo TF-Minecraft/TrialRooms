@@ -14,11 +14,13 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.tfminecraft.trialrooms.Texts;
 import net.tfminecraft.trialrooms.dungeon.locker.Locker;
 import net.tfminecraft.trialrooms.dungeon.locker.LockerService;
 import net.tfminecraft.trialrooms.dungeon.run.DungeonRun.Member;
 import net.tfminecraft.trialrooms.dungeon.run.RunManager.ActiveRun;
 import net.tfminecraft.trialrooms.dungeon.run.RunRewards.Find;
+import net.tfminecraft.tlibs.feedback.Message;
 
 /**
  * What players find in runs that bank finds. A find is carried until a save point banks it; a fall
@@ -101,16 +103,12 @@ final class RunFinds {
     void carry(ActiveRun ar, Player p, Find f) {
         held(ar, p.getUniqueId()).carried.add(f);
         save(ar, p.getUniqueId());
-        p.sendMessage(Component.text("You carry a find: ", NamedTextColor.GOLD)
-                .append(Component.text(f.label(), NamedTextColor.WHITE))
-                .append(Component.text(" (value " + f.value() + "). Bank it or win to bring it home. ", NamedTextColor.GRAY))
-                .append(button()));
+        Texts.info("finds.carry", "find", f.label(), "value", f.value(), "finds", button()).send(p);
     }
 
     /** [Finds]: opens the finds screen. */
     static Component button() {
-        return Component.text("[Finds]", NamedTextColor.GOLD).clickEvent(ClickEvent.runCommand("/tr dungeon finds"))
-                .hoverEvent(HoverEvent.showText(Component.text("See what you carry and what is banked")));
+        return Texts.button("finds.button", "/tr dungeon finds");
     }
 
     /** Keeps what a member holds on disk (or clears it when they hold nothing). */
@@ -136,7 +134,7 @@ final class RunFinds {
                 h.carried.clear();
                 save(ar, e.getKey());
                 java.util.Optional.ofNullable(org.bukkit.Bukkit.getPlayer(e.getKey()))
-                        .ifPresent(p -> RunManager.notice(p, "§a✦ Saved: §7what you carried is banked."));
+                        .ifPresent(p -> RunManager.notice(p, Texts.info("finds.banked")));
             }
         }
     }
@@ -153,7 +151,7 @@ final class RunFinds {
             lost.addAll(h.carried);
             h.carried.clear();
             save(ar, id);
-            p.sendMessage("§cYou fell: what you carried is lost. §7Banked finds are safe.");
+            Texts.warning("finds.lost").send(p);
         }
         List<byte[]> gear = List.of();
         LockerService lockers = runs.lockers();
@@ -163,10 +161,10 @@ final class RunFinds {
             boolean wore = spare != null && lockers.wears(p, spare);
             gear = lockers.forfeitWorn(p, spare);
             if (!gear.isEmpty()) {
-                p.sendMessage("§4Your worn dungeon gear is destroyed.");
+                Texts.warning("finds.gear-lost").send(p);
             }
             if (wore) {
-                p.sendMessage("§aYour insured piece was spared: it is back in your locker.");
+                Texts.success("insure.spared").send(p);
             }
         }
         log(ar, id, why, detail, lost, gear);
@@ -214,11 +212,11 @@ final class RunFinds {
         log(ar, id, why, "", parts.lost(), List.of());
         int banked = h.banked.size();
         if (!ok) {
-            p.sendMessage("§cSome of your finds could not be handed over yet: they wait for you. Tell staff if this keeps happening.");
+            Texts.error("finds.not-handed").send(p);
         } else if (keep < 1 && banked > 0) {
-            p.sendMessage("§e" + parts.bankedHome() + " of " + banked + " banked finds come home.");
+            Texts.info("finds.some-home", "home", parts.bankedHome(), "banked", banked).send(p);
         } else if (!pay.isEmpty()) {
-            p.sendMessage("§a✦ Your finds come home.");
+            Texts.success("finds.home").send(p);
         }
     }
 
@@ -286,12 +284,12 @@ final class RunFinds {
             LockerService lockers = runs.lockers();
             List<byte[]> gear = o.gear().isEmpty() || lockers != null && lockers.restore(p, o.gear()) ? List.of() : o.gear();
             if (failed.isEmpty() && gear.isEmpty()) {
-                p.sendMessage("§a✦ Finds came home: " + o.why() + ".");
+                Texts.success("finds.came-home", "why", o.why()).send(p);
             } else {
                 // kept for the next time (a locker that can't be read or saved right now)
                 keep.add(new FindStore.Pending(character, o.recipe(), o.run(), o.tier(), o.boost(), o.restore(), o.why(),
                         failed, gear));
-                p.sendMessage("§cSome finds owed to you could not be handed over yet. Tell staff if this keeps happening.");
+                Texts.error("finds.not-handed").send(p);
             }
         }
         if (!owed.isEmpty()) {
@@ -343,9 +341,9 @@ final class RunFinds {
         clear(id);
         log(ar, id, "left through a way out (finds not taken)", "", lost, List.of());
         if (!ok) {
-            p.sendMessage("§cSome of your finds could not be handed over yet: they wait for you. Tell staff if this keeps happening.");
+            Texts.error("finds.not-handed").send(p);
         } else if (!pay.isEmpty()) {
-            p.sendMessage("§a✦ You take " + pay.size() + " find" + (pay.size() == 1 ? "" : "s") + " home.");
+            Texts.success("exit.home", "count", pay.size()).send(p);
         }
         return true;
     }
@@ -370,23 +368,23 @@ final class RunFinds {
     }
 
     /** Insures a worn piece (or, picked again, cancels its insurance); returns what to tell the player. */
-    String insure(ActiveRun ar, Player p, String id) {
+    Message insure(ActiveRun ar, Player p, String id) {
         UUID u = p.getUniqueId();
         if (id.equals(ar.insured.get(u))) {
             refund(ar, u);
-            return "§7Insurance cancelled: your marks are back.";
+            return Texts.info("insure.cancelled");
         }
         Insurable pick = insurable(p).stream().filter(i -> i.id().equals(id)).findFirst().orElse(null);
         if (pick == null) {
-            return "§cWear that piece first: put on its loadout in the locker.";
+            return Texts.error("insure.not-worn");
         }
         if (!runs.rewards().spend(p, pick.cost())) {
-            return "§cInsuring it costs " + pick.cost() + " marks; you have " + Math.max(0, runs.rewards().marks(p)) + ".";
+            return Texts.error("insure.too-dear", "cost", pick.cost(), "marks", Math.max(0, runs.rewards().marks(p)));
         }
         refund(ar, u); // one piece: the one insured before is let go (paid for the new one first)
         ar.insured.put(u, id);
         ar.insurePaid.put(u, pick.cost());
-        return "§aInsured for " + pick.cost() + " marks: if you fall, this piece is spared.";
+        return Texts.success("insure.done", "cost", pick.cost());
     }
 
     /**
@@ -421,7 +419,7 @@ final class RunFinds {
             Locker l = runs.lockers().locker(p); // (insured from the lockers, so they are there)
             if (l == null || !l.wornSlots().containsValue(id)) {
                 refund(ar, p.getUniqueId());
-                p.sendMessage("§eYour insurance was refunded: you are not wearing that piece.");
+                Texts.warning("insure.refunded").send(p);
             }
         }
     }

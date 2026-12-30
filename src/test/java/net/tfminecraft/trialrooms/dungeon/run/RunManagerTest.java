@@ -14,6 +14,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Logger;
+import net.tfminecraft.trialrooms.Said;
 import net.tfminecraft.trialrooms.dungeon.DungeonModule;
 import net.tfminecraft.trialrooms.dungeon.generator.DungeonGenerator;
 import net.tfminecraft.trialrooms.dungeon.generator.DungeonLayout;
@@ -212,7 +213,7 @@ class RunManagerTest {
     runs.useGate(a, gate, "normal");
     RunManager.ActiveRun ar = only();
     assertEquals("normal", ar.difficulty().id());
-    assertTrue(nextMatching(a, "Difficulty: §fNormal"));
+    assertTrue(nextMatching(a, "Difficulty: Normal"));
     runs.useGate(a, gate); // in a run: no menu, the usual refusal
     // the vault: Normal won, Hard opens
     into(a, RoomType.BOSS);
@@ -310,7 +311,7 @@ class RunManagerTest {
   static boolean nextMatching(PlayerMock p, String text) {
     String m;
     boolean found = false;
-    while ((m = p.nextMessage()) != null) {
+    while ((m = Said.next(p)) != null) {
       found |= m.contains(text);
     }
     return found;
@@ -453,14 +454,14 @@ class RunManagerTest {
     into(a, RoomType.REST);
     ticks(1);
     List<String> said = new ArrayList<>();
-    for (String m = a.nextMessage(); m != null; m = a.nextMessage()) {
+    for (String m = Said.next(a); m != null; m = Said.next(a)) {
       said.add(m);
     }
-    assertTrue(said.contains("§aRest room reached."), said.toString());
+    assertTrue(said.contains("Rest room reached."), said.toString());
     into(a, RoomType.TREASURE);
     ticks(1);
     assertFalse(nextMatching(a, "A treasure room"), "no explanation past the easiest");
-    runs.tip(ar, "full only", null);
+    runs.tip(ar, Said.message("full only"), null);
     runs.end(ar, false, null);
     // Nightmare: a note on the action bar only, and no hint of the way on
     difficulties = List.of(new Difficulty("nightmare", "Nightmare", 3, 1, 1, null, "", 0, 0,
@@ -495,11 +496,11 @@ class RunManagerTest {
   void runsCountKillsDamageFallsAndRevivesAndAddThemToEachCharactersTotals() {
     PlayerMock a = player("Ann");
     PlayerMock b = player("Bo");
-    assertEquals(List.of("§cNo dungeon totals to show."), runs.totals(a), "records off");
+    assertEquals(List.of("No dungeon totals to show."), Said.plain(runs.totals(a)), "records off");
     Records records = new Records(temp.resolve("records.yml").toFile(), Logger.getLogger("t"));
     runs.records(records);
     characterOf.remove("Cy");
-    assertEquals(List.of("§cNo dungeon totals to show."), runs.totals(server.addPlayer("Cy")), "no character");
+    assertEquals(List.of("No dungeon totals to show."), Said.plain(runs.totals(server.addPlayer("Cy"))), "no character");
     when(chars.partyLeader(a)).thenReturn(a.getUniqueId());
     when(chars.partyMembers(a)).thenReturn(List.of(a.getUniqueId(), b.getUniqueId()));
     runs.useGate(a, gates.add(main.getBlockAt(10, 69, 10), "delve"));
@@ -523,28 +524,28 @@ class RunManagerTest {
     ticks(settings.reviveSeconds() * 2);
     assertFalse(runs.isDowned(b));
     now.addAndGet(75_000);
-    while (a.nextMessage() != null) {
+    while (Said.next(a) != null) {
       // (what came before)
     }
     runs.end(ar, false, null);
-    assertTrue(nextMatching(a, "Ann§7: §f1§7 kill, §f40§7 dealt, §f6§7 taken, §f1§7 revive"), "the summary");
+    assertTrue(nextMatching(a, "Ann: kills 1, dealt 40, taken 6, revives 1"), "the summary");
     String bo;
     boolean boLine = false;
-    while ((bo = b.nextMessage()) != null) {
-      boLine |= bo.contains("Bo§7: §f0§7 kills, §f0§7 dealt, §f0§7 taken, §f1§7 fall");
+    while ((bo = Said.next(b)) != null) {
+      boLine |= bo.contains("Bo: kills 0, dealt 0, taken 0, falls 1");
     }
     assertTrue(boLine);
     assertEquals(new Records.Lifetime(1, 0, 1, 40, 6, 0, 1), records.lifetime("char-Ann"));
     assertEquals(new Records.Lifetime(1, 0, 0, 0, 0, 1, 0), records.lifetime("char-Bo"));
-    assertEquals(List.of("§6Your dungeon totals §7(this character)", "§7Runs §f1 §7· cleared §f0",
-        "§7Kills §f1 §7· damage dealt §f40 §7· taken §f6", "§7Falls §f0 §7· revives §f1"), runs.totals(a));
+    assertEquals(List.of("Your dungeon totals (this character)", "■ Runs 1, cleared 0",
+        "■ Kills 1, damage dealt 40, taken 6", "■ Falls 0, revives 1"), Said.plain(runs.totals(a)));
     assertTrue(Files.exists(temp.resolve("records.yml")));
 
     // a stop is no run of theirs: no summary, nothing added
     now.addAndGet(RunManager.NAME_MS);
     runs.useGate(a, gates.all().getFirst());
     assertTrue(runs.nameParty(a, "Frost Wolves"));
-    while (a.nextMessage() != null) {
+    while (Said.next(a) != null) {
       // (the way in)
     }
     runs.end(only(), true, true, null);
@@ -554,7 +555,8 @@ class RunManagerTest {
     // RunStats plural revives
     RunStats rs = new RunStats();
     rs.of(a.getUniqueId()).revives = 2;
-    assertTrue(rs.summary(1000, "§aCleared", Map.of(a.getUniqueId(), "Ann"), Map.of()).get(1).contains("§f2§7 revives"));
+    assertTrue(rs.summary(1000, net.kyori.adventure.text.Component.text("Cleared"), Map.of(a.getUniqueId(), "Ann"), Map.of()).get(1).plain()
+        .contains("revives 2"));
 
     // Codex review fixes: M3 (sweep strips map outside), M4 (wonBy & failed entry), M5 (stop on COMPLETE), m6 (vault exit summary), m7 (reconnect map)
     PlayerMock c = player("Cy2");
@@ -587,7 +589,7 @@ class RunManagerTest {
     assertTrue(ar2.wonBy.contains(a.getUniqueId()));
     assertFalse(ar2.wonBy.contains(b.getUniqueId()));
     ar2.run.leave(a.getUniqueId());
-    while (a.nextMessage() != null) {
+    while (Said.next(a) != null) {
       // clear earlier messages
     }
     // M5 + m6: server stop on COMPLETE still saves lifetime totals and sends summary to online wonBy who exited
@@ -623,7 +625,7 @@ class RunManagerTest {
     org.bukkit.inventory.ItemStack held = mapOf(a);
     assertNotNull(held, "handed out as the doors open");
     assertNull(mapOf(b), "a full pack gets none");
-    assertTrue(barMatching(b, "No room in your pack"));
+    assertTrue(barMatching(b, "Your bags are full"));
     assertTrue(runs.map.give(a), "one is enough");
     assertEquals(1, java.util.Arrays.stream(a.getInventory().getContents()).filter(DungeonMap::is).count());
     assertFalse(DungeonMap.is(null));
@@ -719,6 +721,12 @@ class RunManagerTest {
     assertTrue(runs.awaitingName(a));
     assertTrue(nextMatching(a, "Name your party for the leaderboards"));
     assertTrue(runs.runs().isEmpty(), "no run before the name");
+    // changing their mind: chat is theirs again, and the gate asks once more
+    assertTrue(runs.nameParty(a, " Cancel "));
+    assertFalse(runs.awaitingName(a));
+    assertTrue(nextMatching(a, "You step back from the gate."));
+    assertTrue(runs.runs().isEmpty());
+    runs.useGate(a, g1);
     assertTrue(runs.nameParty(a, "no"));
     assertTrue(nextMatching(a, "A party name has 3 to 24 letters"));
     assertTrue(runs.nameParty(a, "  Frost   Wolves "));
@@ -728,7 +736,7 @@ class RunManagerTest {
     assertEquals(List.of("Ann delve [] {} BOSS [Ann]", "Ann delve [] {} VAULT [Ann]"), feats, "a kit without fights: no boss");
     assertEquals(65_000, records.top("delve", null).getFirst().millis());
     assertEquals("Frost Wolves", records.top("delve", null).getFirst().party());
-    assertTrue(nextMatching(a, "A new record: §f1:05"));
+    assertTrue(nextMatching(a, "A new record: 1:05"));
     // asked again each time, with the last name a click away; slower: place 2, the party's best stays
     runs.useGate(a, gates.add(main.getBlockAt(12, 69, 10), "delve"));
     assertTrue(runs.awaitingName(a));
@@ -737,7 +745,7 @@ class RunManagerTest {
     ticks(1);
     net.kyori.adventure.bossbar.BossBar clock = clockOf(a);
     String shown = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(clock.name());
-    assertTrue(shown.startsWith("⌛ 0:0") && shown.endsWith("your best 1:05  ·  record 1:05"), shown);
+    assertTrue(shown.startsWith("⌛ 0:0") && shown.endsWith("your best 1:05 | record 1:05"), shown);
     assertEquals(net.kyori.adventure.bossbar.BossBar.Color.GREEN, clock.color());
     now.addAndGet(66_000);
     ticks(1);
@@ -785,7 +793,7 @@ class RunManagerTest {
     difficulties = List.of(new Difficulty("normal", "Normal", 1, 1, 1, null, ""));
     runs.useGate(a, gates.add(main.getBlockAt(16, 69, 10), "delve"), "normal");
     win(a, 90_000);
-    assertTrue(nextMatching(a, "A new record: §f1:30 §7(Normal)"));
+    assertTrue(nextMatching(a, "A new record: 1:30 (Normal)"));
     assertEquals(1, records.top("delve", "normal").size());
     assertTrue(feats.contains("Ann delve [normal] {} VAULT [Ann]"), feats.toString());
     // a member who left is no part of the record; one out of the fight is, but rolls no cosmetics;
@@ -893,7 +901,7 @@ class RunManagerTest {
     PlayerMock a = player("Ann");
     runs.useGate(a, gates.add(main.getBlockAt(10, 69, 10), "delve"));
     win(a, 300_000);
-    assertTrue(nextMatching(a, "Under par (10:00): §7the vault holds better loot"));
+    assertTrue(nextMatching(a, "Under par (10:00): the vault holds better loot"));
     assertFalse(stood.isEmpty());
     verify(display, atLeastOnce()).setItemDisplayTransform(org.bukkit.entity.ItemDisplay.ItemDisplayTransform.NONE);
     runs.useGate(a, gates.add(main.getBlockAt(12, 69, 10), "delve"));
@@ -906,21 +914,21 @@ class RunManagerTest {
   void whatWaitsIsClaimedOutsideTheDungeon() {
     PlayerMock a = player("Ann");
     runs.claim(a);
-    assertEquals("§7Nothing is waiting for you.", a.nextMessage(), "no lockers");
+    assertEquals("Nothing is waiting for you.", Said.next(a), "no lockers");
     var lockers = new net.tfminecraft.trialrooms.dungeon.locker.LockerService(plugin,
         new net.tfminecraft.trialrooms.dungeon.locker.LockerStore(temp.resolve("lockers"), Logger.getLogger("t")),
         new ListCodec(), chars::activeCharacterId, p -> { });
     runs.lockers(lockers);
     runs.claim(a);
-    assertEquals("§7Nothing is waiting for you.", a.nextMessage());
+    assertEquals("Nothing is waiting for you.", Said.next(a));
     PlayerMock nobody = player("Nobody");
     characterOf.remove("Nobody");
     runs.claim(nobody);
-    assertEquals("§7Nothing is waiting for you.", nobody.nextMessage(), "no character, no locker");
+    assertEquals("Nothing is waiting for you.", Said.next(nobody), "no character, no locker");
     lockers.owe(lockers.locker(a), new org.bukkit.inventory.ItemStack(org.bukkit.Material.GOLD_INGOT, 3));
     a.teleport(new Location(dungeon, 0, 70, 0));
     runs.claim(a);
-    assertEquals("§7What waits for you comes once you are out of the dungeon.", a.nextMessage());
+    assertEquals("What waits for you comes once you are out of the dungeon.", Said.next(a));
     a.teleport(new Location(main, 10, 70, 10));
     runs.claim(a);
     assertTrue(a.getInventory().contains(org.bukkit.Material.GOLD_INGOT, 3));
@@ -1003,7 +1011,7 @@ class RunManagerTest {
     assertTrue(nextMatching(a, "What you find is banked every 1 cleared fight rooms and at the rest room."));
     clearCombat(ar, a);
     assertEquals(List.of(), got, "carried, then banked: nothing paid yet");
-    assertTrue(barMatching(a, "Saved:"));
+    assertTrue(barMatching(a, "Saved"));
     runs.end(ar, false, null); // the run fails
     assertEquals(List.of("Ann EVENT", "Ann spoils"), got, "Normal keeps all it banked");
     assertTrue(nextMatching(a, "Your finds come home."));
@@ -1016,7 +1024,7 @@ class RunManagerTest {
     clearCombat(ar, a);
     into(a, RoomType.REST);
     ticks(2);
-    assertTrue(barMatching(a, "Saved:"));
+    assertTrue(barMatching(a, "Saved"));
     runs.leave(a);
     assertEquals(List.of("Ann EVENT", "Ann spoils"), got);
     difficulties = List.of();
@@ -1054,14 +1062,14 @@ class RunManagerTest {
     runs.useGate(a, gates.add(main.getBlockAt(14, 69, 10), "delve"), "hard");
     ar = only();
     clearCombat(ar, a);
-    runs.end(ar, true, true, "§cThe dungeon fades.");
+    runs.end(ar, true, true, Said.message("The dungeon fades."));
     assertEquals(List.of("Ann EVENT", "Ann spoils"), got, "a server stop: carried, but not the players' fault");
     // a staff end is a failed run: what was carried stays behind
     got.clear();
     runs.useGate(a, gates.add(main.getBlockAt(18, 69, 10), "delve"), "hard");
     ar = only();
     clearCombat(ar, a);
-    runs.end(ar, true, "§cA keeper of the dungeons has closed this run.");
+    runs.end(ar, true, Said.message("A keeper of the dungeons has closed this run."));
     assertEquals(List.of(), got);
     // failed before the rest room: nothing banked, so nothing comes home
     got.clear();
@@ -1093,7 +1101,7 @@ class RunManagerTest {
     assertTrue(nextMatching(a, "You carry a find"));
     into(a, RoomType.REST);
     ticks(2);
-    assertFalse(barMatching(a, "Saved:"), "no save points on Nightmare");
+    assertFalse(barMatching(a, "Saved"), "no save points on Nightmare");
     // Bo falls: what he carries is lost (a life brings him back)
     assertTrue(runs.down(b));
     now.addAndGet(settings.bleedOutSeconds() * 1000L + 1);
@@ -1133,7 +1141,7 @@ class RunManagerTest {
       ar.run.bleedOut(c.getUniqueId()); // Cy is out: nothing to find, and no vault
     }
     clearCombat(ar, a, c);
-    assertFalse(barMatching(a, "Saved:"), "a save point every 2 fight rooms: not yet");
+    assertFalse(barMatching(a, "Saved"), "a save point every 2 fight rooms: not yet");
     assertFalse(nextMatching(c, "You carry a find"));
     runs.end(ar, false, null);
     assertEquals(List.of(), got, "nothing was banked, and what was carried stays behind");
@@ -1149,7 +1157,7 @@ class RunManagerTest {
     ticks(14);
     killAll();
     ticks(4);
-    assertTrue(barMatching(a, "Saved:"));
+    assertTrue(barMatching(a, "Saved"));
     into(a, RoomType.VAULT);
     ticks(2);
     assertTrue(got.contains("Ann VAULT") && !got.contains("Cy VAULT"), got.toString());
@@ -1338,7 +1346,7 @@ class RunManagerTest {
     assertEquals(1, ar.stats.of(a.getUniqueId()).revives, "smelling-salts revive counts");
     assertFalse(runs.isDowned(b));
     assertEquals(6.0, b.getHealth(), 1e-9);
-    assertTrue(barMatching(b, "Ann brings Bo back up with Smelling Salts."));
+    assertTrue(barMatching(b, "Ann brings Bo back up with Smelling Salts"));
     runs.useSupply(a, new org.bukkit.inventory.ItemStack(org.bukkit.Material.STONE));
     assertTrue(barMatching(a, "no longer used"));
     runs.hurt(a);
@@ -1363,7 +1371,7 @@ class RunManagerTest {
     assertTrue(runs.inLobby(a));
     String said;
     boolean buttons = false;
-    while ((said = a.nextMessage()) != null) {
+    while ((said = Said.next(a)) != null) {
       buttons |= said.contains("Get ready in this room");
     }
     assertTrue(buttons, "the locker and ready buttons");
@@ -1621,7 +1629,7 @@ class RunManagerTest {
     when(module.generate(eq("delve"), anyLong())).thenThrow(new IllegalStateException("no layout"));
     runs.useGate(a, gate);
     assertTrue(runs.runs().isEmpty());
-    assertTrue(a.nextMessage() != null);
+    assertTrue(Said.next(a) != null);
     assertTrue(runs.queued(a));
   }
 
@@ -1801,7 +1809,7 @@ class RunManagerTest {
     when(bare.isValid()).thenReturn(true);
     when(bare.getLocation()).thenReturn(at(middle(0)));
     assertNull(bare.getAttribute(Attribute.MAX_HEALTH));
-    runs.end(only(), false, "bye");
+    runs.end(only(), false, Said.message("bye"));
     assertTrue(RunManager.json(new RunManager.ActiveRun(run, geo, placer, kit, rules, a.getUniqueId(), "", null),
         "X").contains("\"outcome\":\"X\""));
     DungeonKit noMobs = new DungeonKit("k", kit.catalog(), Map.of(), 4, "s", "d", Map.of());
@@ -1953,7 +1961,7 @@ class RunManagerTest {
     // the leader logs off; the run is ended as a fault: the refund waits for their next join
     runs.quit(a);
     a.disconnect();
-    runs.end(only(), true, "x");
+    runs.end(only(), true, Said.message("x"));
     assertEquals(List.of("m.key"), files.takeRefunds(a.getUniqueId()));
     // a mob kit present again: a living mob without max health
     when(module.kits()).thenReturn(Map.of("greybox", kit));
@@ -2404,7 +2412,7 @@ class RunManagerTest {
   }
 
   static boolean lost(PlayerMock p) {
-    return drain(p).stream().anyMatch(m -> m.startsWith("§7Lost? The way on is "));
+    return drain(p).stream().anyMatch(m -> m.startsWith("Lost? The way on is "));
   }
 
   @Test
@@ -2505,7 +2513,7 @@ class RunManagerTest {
 
   static List<String> drain(PlayerMock p) {
     List<String> out = new ArrayList<>();
-    for (String m = p.nextMessage(); m != null; m = p.nextMessage()) {
+    for (String m = Said.next(p); m != null; m = Said.next(p)) {
       out.add(m);
     }
     return out;
@@ -2524,7 +2532,7 @@ class RunManagerTest {
     a.setSneaking(true);
     ticks(settings.selfReviveSeconds() * 2);
     assertFalse(runs.isDowned(a));
-    assertTrue(drain(a).contains("§aYou get back up."));
+    assertTrue(drain(a).contains("You get back up."));
     // in a fight: once, then a shorter wait for a life
     into(a, RoomType.COMBAT);
     ticks(1);
@@ -2749,10 +2757,10 @@ class RunManagerTest {
     assertEquals(2, o.atRisk().size());
     assertEquals(30, o.allowance(), "the best find is worth more than half");
     assertTrue(runs.down(a));
-    assertEquals("§cOnly someone on their feet can take the way out.", runs.exitWith(a, List.of(1)));
+    assertEquals("Only someone on their feet can take the way out.", Said.plain(runs.exitWith(a, List.of(1))));
     assertNull(runs.exitOffer(a));
     ar.run.addRevive(a.getUniqueId(), 60_000, 1);
-    assertEquals("§cThose finds are worth more than the way out lets you take.", runs.exitWith(a, List.of(0, 1)));
+    assertEquals("Those finds are worth more than the way out lets you take.", Said.plain(runs.exitWith(a, List.of(0, 1))));
     assertNull(runs.exitWith(a, List.of(1)));
     assertEquals(List.of("Ann spoils"), got);
     assertTrue(nextMatching(a, "You take the way out."));
@@ -2761,7 +2769,7 @@ class RunManagerTest {
     assertEquals(10, lost.value());
     ticks(1);
     assertTrue(runs.runs().isEmpty(), "the party (Ann alone) left");
-    assertEquals("§cThere is no way out for you here.", runs.exitWith(a, List.of()));
+    assertEquals("There is no way out for you here.", Said.plain(runs.exitWith(a, List.of())));
     runs.openExit(a);
     assertTrue(nextMatching(a, "There is no way out for you here."));
     // Normal: banked finds come home on top of the picks; nothing picked, nothing held
@@ -2783,7 +2791,7 @@ class RunManagerTest {
     assertEquals(0, o.allowance());
     assertNull(runs.exitWith(a, List.of()));
     assertEquals(List.of("Ann EVENT", "Ann spoils"), got);
-    assertTrue(nextMatching(a, "You take 2 finds home."));
+    assertTrue(nextMatching(a, "You take 2 of your finds home."));
     ticks(1);
     // a difficulty that doesn't bank finds has no way out
     difficulties = List.of(new Difficulty("plain", "Plain", 1, 1, 1, null, ""));
@@ -2806,7 +2814,7 @@ class RunManagerTest {
     runs.useGate(a, gates.add(main.getBlockAt(10, 69, 10), "delve"), "normal");
     runs.openFinds(a);
     assertInstanceOf(FindsMenu.class, a.getOpenInventory().getTopInventory().getHolder());
-    assertEquals(difficulties.get(0).lootRules(), runs.lootRules(a));
+    assertEquals(Said.plain(difficulties.get(0).lootRules()), Said.plain(runs.lootRules(a)));
     assertEquals(org.bukkit.Material.PAPER, runs.icon(RunRewards.Find.of(RunRewards.Moment.EVENT)).getType());
     runs.rewards(recording(new ArrayList<>()));
     assertEquals(org.bukkit.Material.BUNDLE, runs.icon(RunRewards.Find.spoils(1)).getType());
@@ -2840,8 +2848,8 @@ class RunManagerTest {
     when(lockers.wears(a, "x")).thenReturn(true);
     int[] marks = {100};
     runs.openInsurance(a);
-    assertTrue(nextMatching(a, "Insurance is bought in the lobby"));
-    assertTrue(runs.insure(a, "x").startsWith("§cInsurance is bought"), "in no run");
+    assertTrue(nextMatching(a, "Insurance is bought in the entrance room"));
+    assertTrue(runs.insure(a, "x").plain().startsWith("Insurance is bought"), "in no run");
     assertEquals(List.of(), runs.insurable(a), "no rewards: nothing to pay with");
     runs.rewards(new RunRewards() {
       @Override
@@ -2878,24 +2886,24 @@ class RunManagerTest {
     assertInstanceOf(FindsMenu.class, a.getOpenInventory().getTopInventory().getHolder());
     assertEquals(2, runs.insurable(a).size());
     assertEquals(10, runs.insurable(a).get(0).cost());
-    assertEquals("§aInsured for 10 marks: if you fall, this piece is spared.", runs.insure(a, "x"));
+    assertEquals("Insured for 10 marks: if you fall, this piece is spared.", Said.plain(runs.insure(a, "x")));
     assertEquals(90, marks[0]);
     runs.insure(a, "y"); // one piece: the helmet is let go
     assertEquals(90, marks[0]);
     assertEquals("y", runs.insured(a));
-    assertEquals("§7Insurance cancelled: your marks are back.", runs.insure(a, "y"));
+    assertEquals("Insurance cancelled: your marks are back.", Said.plain(runs.insure(a, "y")));
     assertEquals(100, marks[0]);
-    assertEquals("§cWear that piece first: put on its loadout in the locker.", runs.insure(a, "z"));
+    assertEquals("Wear that piece first: put on its loadout in the locker.", Said.plain(runs.insure(a, "z")));
     marks[0] = 5;
-    assertEquals("§cInsuring it costs 10 marks; you have 5.", runs.insure(a, "x"));
+    assertEquals("Insuring it costs 10 marks; you have 5.", Said.plain(runs.insure(a, "x")));
     marks[0] = 100;
     runs.insure(a, "x");
     runs.ready(a);
     ticks(1); // the doors open: still worn, still insured
     assertEquals("x", runs.insured(a));
-    assertEquals("§cInsurance is bought in the lobby of a run where your worn gear is at stake.", runs.insure(a, "y"));
+    assertEquals("Insurance is bought in the entrance room of a run where your worn gear is at stake.", Said.plain(runs.insure(a, "y")));
     runs.openInsurance(a);
-    assertTrue(nextMatching(a, "Insurance is bought in the lobby"));
+    assertTrue(nextMatching(a, "Insurance is bought in the entrance room"));
     into(a, RoomType.COMBAT);
     ticks(12);
     assertTrue(runs.down(a));
@@ -3085,8 +3093,8 @@ class RunManagerTest {
     runs.startRun(c, "delve", 4);
     assertEquals(List.of(), runs.lootRules(c));
     runs.openInsurance(c);
-    assertTrue(nextMatching(c, "Insurance is bought in the lobby"));
-    assertTrue(runs.insure(c, "x").startsWith("§cInsurance is bought"));
+    assertTrue(nextMatching(c, "Insurance is bought in the entrance room"));
+    assertTrue(runs.insure(c, "x").plain().startsWith("Insurance is bought"));
     runs.runs().forEach(r -> runs.end(r, false, null));
   }
 
@@ -3269,7 +3277,7 @@ class RunManagerTest {
     runs.useGate(a, gates.add(main.getBlockAt(10, 69, 10), "delve"), "mythic");
     runs.insure(a, "x");
     marks[0] = 5;
-    assertTrue(runs.insure(a, "y").startsWith("§cInsuring it costs"));
+    assertTrue(runs.insure(a, "y").plain().startsWith("Insuring it costs"));
     assertEquals("x", runs.insured(a));
     marks[0] = 90;
     // no store: a refund that can't be paid here is lost (nothing to keep it in)

@@ -23,6 +23,7 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
 
+import net.tfminecraft.trialrooms.Texts;
 import net.tfminecraft.trialrooms.dungeon.supply.Supply;
 import net.tfminecraft.trialrooms.dungeon.supply.SupplyItems;
 
@@ -173,7 +174,7 @@ public final class LockerService {
         if (save(p, l)) {
             return true;
         }
-        p.sendMessage("§cThe locker could not be saved. Tell staff if this keeps happening.");
+        Texts.error("locker.not-saved").send(p);
         return false;
     }
 
@@ -521,7 +522,7 @@ public final class LockerService {
             return Result.SAVE_FAILED;
         }
         if (!l.owed().isEmpty()) {
-            p.sendMessage("§eSome of your own items found no room; make space and they will come back.");
+            Texts.warning("locker.no-room").send(p);
         }
         return Result.DONE;
     }
@@ -636,9 +637,9 @@ public final class LockerService {
             save(p, l);
         }
         if (still.isEmpty()) {
-            p.sendMessage("§aThe items waiting for you (spoils, or your own items that found no room) are in your inventory.");
+            Texts.success("locker.claimed").send(p);
         } else {
-            p.sendMessage("§e" + still.size() + " stacks still wait for you: make room, then /tr dungeon claim.");
+            Texts.warning("locker.still-waiting", "count", still.size()).send(p);
         }
     }
 
