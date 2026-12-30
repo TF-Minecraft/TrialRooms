@@ -71,7 +71,7 @@ class DungeonRunCommandsTest {
     when(r.room(anyInt())).thenReturn(DungeonRun.Room.IDLE);
     DungeonRun real = new DungeonRun(UUID.randomUUID(), "delve", layout, 1, 0);
     UUID away = UUID.randomUUID();
-    real.add(UUID.randomUUID(), "c1");
+    real.add(server.addPlayer("Ann").getUniqueId(), "c1");
     real.add(away, "c2");
     real.offline(away, 0);
     when(r.members()).thenReturn(real.members());
@@ -100,7 +100,7 @@ class DungeonRunCommandsTest {
     when(runs.runs()).thenReturn(List.of(ar));
     c.run(console, new String[] {"runs"});
     verify(console).sendMessage(Said.starts("■ 12345678 delve RUNNING"));
-    verify(console).sendMessage(Said.ends("ALIVE online room -1"));
+    verify(console).sendMessage(Said.has("member Ann ALIVE online room -1"));
     verify(console).sendMessage(Said.ends("ALIVE away room -1"));
     c.run(console, new String[] {"end"});
     c.run(console, new String[] {"end", "ffff"});

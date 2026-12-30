@@ -169,6 +169,8 @@ class DungeonLootTest {
     when(item.getType()).thenReturn(org.bukkit.Material.DIRT);
     assertNull(l.look("m.materials.ignitium"), "TLibs gives dirt for a missing ItemsAdder item");
     assertNull(l.look("m.materials.none"));
+    when(item.getType()).thenThrow(new NullPointerException("ItemsAdder is not loaded"));
+    assertNull(l.look("m.materials.ignitium"), "a look that can't be made is no look, and stops nothing");
     kit = null;
     assertTrue(l.gem(1, null, "jewellery", "x").problem().startsWith("Dungeon loot is off"));
     assertEquals(List.of(), l.usable(ann));

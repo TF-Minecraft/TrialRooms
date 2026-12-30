@@ -176,6 +176,12 @@ class MmoLootForgeTest {
     ItemStack built = mock(ItemStack.class);
     ItemStack skinned = mock(ItemStack.class);
     when(items.getArmorMerger().merge(built, Optional.empty(), "ia.tfmc_armor:x_helmet")).thenReturn(skinned);
+    when(items.getArmorMerger().merge(built, Optional.empty(), "ia.tfmc_armor:unloaded"))
+        .thenThrow(new NullPointerException("ItemsAdder is not loaded"));
+    try (MockedStatic<org.bukkit.Bukkit> bukkit = mockStatic(org.bukkit.Bukkit.class)) {
+      bukkit.when(org.bukkit.Bukkit::getLogger).thenReturn(java.util.logging.Logger.getLogger("t"));
+      assertSame(built, MmoLootForge.skin(built, "ia.tfmc_armor:unloaded"), "a look that fails loses nobody an item");
+    }
     StatHistory armorHist = mock(StatHistory.class);
     DoubleData og = new DoubleData(9);
     when(armorHist.getOriginalData()).thenReturn(og);

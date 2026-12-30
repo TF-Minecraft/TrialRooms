@@ -166,10 +166,15 @@ public final class DungeonCommand {
             DungeonRun r = ar.run();
             Texts.list("staff.run", "id", r.id().toString().substring(0, 8), "recipe", r.recipeId(), "state", r.state(), "players", r.present().size(), "lives", r.lives(), "rooms", r.roomsCleared()).send(sender);
             for (DungeonRun.Member m : r.members()) {
-                Texts.list(m.online() ? "staff.member" : "staff.member-away", "player", m.id(), "state", m.status(),
+                Texts.list(m.online() ? "staff.member" : "staff.member-away", "player", playerName(m.id()), "state", m.status(),
                         "room", m.room()).send(sender);
             }
         }
+    }
+
+    /** A player's name, or their id when the server never saw them. */
+    private static String playerName(java.util.UUID id) {
+        return java.util.Objects.requireNonNullElse(Bukkit.getOfflinePlayer(id).getName(), id.toString());
     }
 
     private void end(CommandSender sender, String[] args) {

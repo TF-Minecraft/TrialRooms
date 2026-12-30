@@ -182,10 +182,17 @@ public final class DungeonLoot {
         return forge.item(path);
     }
 
-    /** An item whose model is wanted, or null when it doesn't exist (TLibs gives dirt for what it can't find). */
+    /**
+     * An item whose model is wanted, or null when it doesn't exist (TLibs gives dirt for what it can't find).
+     * ItemsAdder throws while its items are not loaded: a look is only for show, so that is no look either.
+     */
     public ItemStack look(String path) {
-        ItemStack it = forge.item(path);
-        return it == null || it.getType() == org.bukkit.Material.DIRT ? null : it;
+        try {
+            ItemStack it = forge.item(path);
+            return it == null || it.getType() == org.bukkit.Material.DIRT ? null : it;
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     private Optional<Source> source(LootKit k, Base b, Map<String, Optional<Source>> cache) {

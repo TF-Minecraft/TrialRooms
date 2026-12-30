@@ -541,10 +541,8 @@ public final class RunManager {
 
     /** Asks a leader for their party's name before the gate opens (once more each time). */
     private boolean askName(Player p, GateStore.Gate gate) {
-        UUID leader = characters.partyLeader(p);
         Named given = named.get(p.getUniqueId());
-        if (records == null || inRun(p) || leader != null && !leader.equals(p.getUniqueId())
-                || given != null && clock.getAsLong() - given.atMs() < NAME_MS) {
+        if (records == null || given != null && clock.getAsLong() - given.atMs() < NAME_MS) {
             return false;
         }
         askedName.put(p.getUniqueId(), new Asked(gate, clock.getAsLong()));
@@ -563,20 +561,29 @@ public final class RunManager {
         return true;
     }
 
-    /** A player used a gate block: their party is named first, then a dungeon with difficulties asks which. */
+    /**
+     * A player used a gate block. Whoever can't go in is told at once; then their party is named, then a
+     * dungeon with difficulties asks which.
+     */
     public void useGate(Player p, GateStore.Gate gate) {
         if (closed(p)) {
             return;
         }
-        if (askName(p, gate)) {
-            return;
-        }
         RecipeLoader.Entry entry = module.recipes().get(gate.recipe());
-        if (entry != null && !entry.difficulties().isEmpty() && !inRun(p)) {
-            new DifficultyMenu(this, plugin, p, gate, entry).open();
-            return;
+        if (entry != null) {
+            if (admitted(p, entry, at(p, gate), true) == null || askName(p, gate)) {
+                return;
+            }
+            if (!entry.difficulties().isEmpty()) {
+                new DifficultyMenu(this, plugin, p, gate, entry).open();
+                return;
+            }
         }
         useGate(p, gate, null);
+    }
+
+    private static Location at(Player p, GateStore.Gate gate) {
+        return new Location(p.getWorld(), gate.x() + 0.5, gate.y() + 0.5, gate.z() + 0.5);
     }
 
     /** A player opens a gate at a difficulty (null: the first, or none). */
@@ -584,8 +591,7 @@ public final class RunManager {
         if (closed(p)) { // (closed while they were choosing)
             return;
         }
-        Location at = new Location(p.getWorld(), gate.x() + 0.5, gate.y() + 0.5, gate.z() + 0.5);
-        open(p, gate.recipe(), at, ThreadLocalRandom.current().nextLong(), true, difficulty, true);
+        open(p, gate.recipe(), at(p, gate), ThreadLocalRandom.current().nextLong(), true, difficulty, true);
     }
 
     /** A staff member starts a run for themselves and their nearby party, without a key. */
@@ -626,28 +632,8 @@ public final class RunManager {
                 return;
             }
         }
-        if (inRun(p)) {
-            Texts.error("gate.already-in").send(p);
-            return;
-        }
-        if (characters.activeCharacterId(p) == null) {
-            Texts.error("gate.no-character").send(p);
-            return;
-        }
-        UUID leader = characters.partyLeader(p);
-        if (leader != null && !leader.equals(p.getUniqueId())) {
-            Texts.error("gate.not-leader").send(p);
-            return;
-        }
-        List<Player> group = gather(p, at);
-        RunRules rules = entry.rules();
-        if (group.size() < rules.minPlayers() || group.size() > rules.maxPlayers()) {
-            Texts.error("gate.party-size", "min", rules.minPlayers(), "max", rules.maxPlayers(), "here", group.size()).send(p);
-            return;
-        }
-        boolean needsKey = useKey && !rules.keyPath().isBlank();
-        if (needsKey && !keys.holds(p, rules.keyPath())) {
-            Texts.error("gate.no-key").send(p);
+        List<Player> group = admitted(p, entry, at, useKey);
+        if (group == null) {
             return;
         }
         // Parties already waiting go first: a newcomer joins the line even when a dungeon is free,
@@ -659,7 +645,35 @@ public final class RunManager {
             enqueue(p, recipeId);
             return;
         }
-        begin(p, group, entry, recipeId, seed, needsKey ? rules.keyPath() : "", difficulty, useKey);
+        begin(p, group, entry, recipeId, seed, useKey ? entry.rules().keyPath() : "", difficulty, useKey);
+    }
+
+    /** Who goes in with a player opening a dungeon now, or null after telling the player why they can't. */
+    private List<Player> admitted(Player p, RecipeLoader.Entry entry, Location at, boolean useKey) {
+        if (inRun(p)) {
+            Texts.error("gate.already-in").send(p);
+            return null;
+        }
+        if (characters.activeCharacterId(p) == null) {
+            Texts.error("gate.no-character").send(p);
+            return null;
+        }
+        UUID leader = characters.partyLeader(p);
+        if (leader != null && !leader.equals(p.getUniqueId())) {
+            Texts.error("gate.not-leader").send(p);
+            return null;
+        }
+        List<Player> group = gather(p, at);
+        RunRules rules = entry.rules();
+        if (group.size() < rules.minPlayers() || group.size() > rules.maxPlayers()) {
+            Texts.error("gate.party-size", "min", rules.minPlayers(), "max", rules.maxPlayers(), "here", group.size()).send(p);
+            return null;
+        }
+        if (useKey && !rules.keyPath().isBlank() && !keys.holds(p, rules.keyPath())) {
+            Texts.error("gate.no-key").send(p);
+            return null;
+        }
+        return group;
     }
 
     /** The opener and every party member near the gate who can enter. */

@@ -717,6 +717,11 @@ class RunManagerTest {
     // the gate asks the party's name first; the next chat line is it
     GateStore.Gate g1 = gates.add(main.getBlockAt(10, 69, 10), "delve");
     assertFalse(runs.nameParty(a, "Frost Wolves"), "nobody asked yet");
+    when(keys.holds(any(), any())).thenReturn(false);
+    runs.useGate(a, g1);
+    assertTrue(nextMatching(a, "The gate needs a key in your hand"), "whoever can't go in is told before the questions");
+    assertFalse(runs.awaitingName(a));
+    when(keys.holds(any(), any())).thenReturn(true);
     runs.useGate(a, g1);
     assertTrue(runs.awaitingName(a));
     assertTrue(nextMatching(a, "Name your party for the leaderboards"));
@@ -1594,6 +1599,7 @@ class RunManagerTest {
     runs.useGate(a, gate);
     when(chars.partyLeader(a)).thenReturn(null);
     when(keys.holds(a, "m.key")).thenReturn(false);
+    runs.useGate(a, gate, null); // (the key was put away while the menu was open)
     runs.useGate(a, gate);
     when(keys.holds(a, "m.key")).thenReturn(true);
     // party members far away, without a character or offline don't count; too many is refused

@@ -152,9 +152,17 @@ public final class MmoLootForge implements LootForge {
                 : skin(built, plan.look()));
     }
 
-    /** An item with a look (a TLibs item path) on it. */
+    /**
+     * An item with a look (a TLibs item path) on it. ItemsAdder throws while its items are not loaded: the
+     * item keeps its plain look then, as nobody may lose a find over it.
+     */
     public static ItemStack skin(ItemStack item, String look) {
-        return TLibs.getItemAPI().getArmorMerger().merge(item, Optional.empty(), look);
+        try {
+            return TLibs.getItemAPI().getArmorMerger().merge(item, Optional.empty(), look);
+        } catch (RuntimeException e) {
+            org.bukkit.Bukkit.getLogger().warning("[TrialRooms] [dungeons] no look " + look + " for an item: " + e);
+            return item;
+        }
     }
 
     /** Marks an item as the set piece it is. */
