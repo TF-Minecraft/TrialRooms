@@ -25,8 +25,8 @@ public class SpoilsTest {
   @Test
   void theShippedSpoilsPayAnActHourAnHour() {
     Spoils s = shipped();
-    assertEquals(18.9, s.perHour().get("m.materials.ignitium"));
-    assertEquals(85.0, s.perHour().get("denars"));
+    assertEquals(26.5, s.perHour().get("m.materials.ignitium"));
+    assertEquals(87.7, s.perHour().get("denars"));
     assertEquals(100, s.coins().getFirst().value(), "the largest coin first");
     // an hour's rolls average the hourly amounts
     Map<String, Integer> total = new HashMap<>();
@@ -34,16 +34,16 @@ public class SpoilsTest {
     for (int i = 0; i < 400; i++) {
       s.roll(1, rng).forEach((k, v) -> total.merge(k, v, Integer::sum));
     }
-    assertEquals(18.9, total.get("m.materials.ignitium") / 400.0, 0.1);
-    assertEquals(0.47, total.get("m.materials.raw_tin") / 400.0, 0.1);
+    assertEquals(26.5, total.get("m.materials.ignitium") / 400.0, 0.1);
+    assertEquals(0.67, total.get("m.materials.raw_tin") / 400.0, 0.1);
     int pouches = total.entrySet().stream().filter(e -> e.getKey().contains("gemstone_pouch"))
         .mapToInt(Map.Entry::getValue).sum();
-    assertEquals(21.2, pouches / 400.0, 0.5);
+    assertEquals(29.9, pouches / 400.0, 0.5);
     assertTrue(total.get("m.loot.basic_gemstone_pouch") > total.get("m.loot.mythical_gemstone_pouch"));
     int denars = total.getOrDefault("m.currency.pouch_of_coins", 0) * 100
         + total.getOrDefault("m.currency.stack_of_coins", 0) * 10
         + total.getOrDefault("m.currency.handful_of_coins", 0) * 5 + total.getOrDefault("m.currency.gold_coin", 0);
-    assertEquals(85, denars / 400.0, 1);
+    assertEquals(87.7, denars / 400.0, 1);
   }
 
   @Test

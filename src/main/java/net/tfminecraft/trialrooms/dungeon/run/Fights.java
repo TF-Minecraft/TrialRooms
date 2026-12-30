@@ -84,6 +84,8 @@ final class Fights {
         /** Names this fight gave its elites and boss, kept against MythicMobs' own display names. */
         final Map<Entity, Component> names = new HashMap<>();
         UUID lastSlam;
+        /** Enemies still to appear, a few each tick (see {@link Fights#arrive}): they count as standing already. */
+        final java.util.ArrayDeque<Coming> coming = new java.util.ArrayDeque<>();
         /** A room event still running keeps the fight from ending (see Events). */
         java.util.function.BooleanSupplier hold = () -> false;
 
@@ -98,9 +100,29 @@ final class Fights {
 
         /** A wave fight is over: no enemy left, no wave to come (none called either), no burst still to land. */
         boolean done() {
-            return alive.isEmpty() && wave >= plan.waves().size() - 1 && telegraphs.isEmpty() && !hold.getAsBoolean();
+            return alive.isEmpty() && coming.isEmpty() && wave >= plan.waves().size() - 1 && telegraphs.isEmpty() && !hold.getAsBoolean();
+        }
+
+        /** Enemies of the room's pack, those still to appear among them. */
+        int standing() {
+            return alive.size() + coming.size();
+        }
+
+        /** Whether enemies of a wave are still to appear. */
+        boolean coming(int wave) {
+            return coming.stream().anyMatch(c -> c.wave() == wave);
         }
     }
+
+    /** Enemies that appear per fight and tick: a whole wave in one tick is up to 24 models for every client at once. */
+    static final int PER_TICK = 3;
+
+    /** One enemy still to appear: its wave ({@link #OWN_WAVE} outside them) and what brings it. */
+    record Coming(int wave, Runnable bring) {
+    }
+
+    /** The wave of enemies outside the plan's waves: no elite's shield or rally counts them. */
+    static final int OWN_WAVE = -1;
 
     /** A telegraph being shown, with who stood inside it at the last look. */
     static final class Active {
@@ -126,6 +148,7 @@ final class Fights {
     /** How much faster enemies move for each tier above the first. */
     static final double PACE_PER_TIER = 0.07;
     private BukkitTask telegraphTask;
+    private BukkitTask arrivalTask;
 
     Fights(RunManager runs, JavaPlugin plugin, Ports.Mobs mobs, Ports.Fx fx, LongSupplier clock) {
         this.runs = runs;
@@ -296,7 +319,8 @@ final class Fights {
         runs.event(ar, "room " + room + " " + type + ": budget " + String.format("%.1f", enc.plan.budget()) + ", pack "
                 + enc.plan.pack() + ", " + enc.plan.waves().size() + " wave(s), " + enc.plan.enemies() + " enemies");
         int waves = enc.plan.waves().size();
-        int first = startWave(ar, enc, 0, now);
+        startWave(ar, enc, 0, now);
+        int first = enc.waveSize;
         for (Player p : inRoom(ar, room)) {
             p.sendMessage("§cThe doors seal. §7" + (waves > 1 ? "Wave 1 of " + waves + ": " : "Enemies: ") + first
                     + ".");
@@ -335,71 +359,103 @@ final class Fights {
 
     /**
      * A group of normal enemies within a budget (scaled for the party), at the given points in
-     * turn, joining a room's fight. Returns how many came.
+     * turn, joining a room's fight.
      */
-    int reinforce(ActiveRun ar, int room, double budget, List<double[]> points) {
+    void reinforce(ActiveRun ar, int room, double budget, List<double[]> points) {
         Encounter enc = ar.encounters.get(room);
         List<String> tags = new ArrayList<>();
         for (int i = 0; i < points.size(); i++) {
             tags.add("melee");
         }
-        int n = 0;
         for (Director.Spawn s : Director.adds(ar.kit.fights().atTier(ar.rules.tier()), budget * ar.enemyFactor, tags, enc.rng)) {
-            Location at = near(ar, room, points.get(enc.rng.nextInt(points.size())), enc.rng);
-            Entity mob = spawn(ar, enc, s.entry().mob(), at);
-            if (mob == null) {
-                continue;
-            }
-            n++;
-            enc.alive.add(mob);
-            enc.waveOf.put(mob.getUniqueId(), -1); // their own wave: no elite's shield or rally counts them
-            scale(mob, health(ar, ar.healthFactor));
+            double[] from = points.get(enc.rng.nextInt(points.size()));
+            enc.coming.add(new Coming(OWN_WAVE, () -> {
+                Entity mob = spawn(ar, enc, s.entry().mob(), near(ar, room, from, enc.rng));
+                if (mob != null) {
+                    enc.alive.add(mob);
+                    enc.waveOf.put(mob.getUniqueId(), OWN_WAVE);
+                    scale(mob, health(ar, ar.healthFactor));
+                }
+            }));
         }
+        bring(enc);
         for (Player p : inRoom(ar, room)) {
             p.playSound(p.getLocation(), "minecraft:item.goat_horn.sound.1", 1f, 1.2f);
         }
-        return n;
     }
 
-    /** Spawns a wave; returns how many came. */
-    private int startWave(ActiveRun ar, Encounter enc, int w, long now) {
+    /** Starts a wave: its first enemies appear now, the rest over the next ticks. */
+    private void startWave(ActiveRun ar, Encounter enc, int w, long now) {
         enc.wave = w;
         enc.waveStartMs = now;
         enc.lastHitMs = now;
         enc.nextWaveAtMs = -1;
+        enc.waveSize = 0;
         if (w >= enc.plan.waves().size()) {
-            return 0;
+            return;
         }
         List<double[]> points = points(ar, enc.room);
-        int n = 0;
         for (Director.Spawn s : enc.plan.waves().get(w)) {
-            Location at = near(ar, enc.room, s.marker() >= 0 ? points.get(s.marker()) : ar.geo.centre(enc.room), enc.rng);
-            Entity mob = spawn(ar, enc, s.entry().mob(), at);
-            if (mob == null) {
-                continue;
-            }
-            n++;
-            enc.alive.add(mob);
-            enc.waveOf.put(mob.getUniqueId(), w);
-            if (s.entry().leader()) {
-                enc.leaders.add(mob);
-            }
-            double factor = ar.healthFactor;
-            if (s.elite()) {
-                factor *= ar.kit.fights().tuning().eliteHealth();
-                enc.elites.put(mob.getUniqueId(), s.affix());
-                String name = s.affix().title() + " " + baseName(mob);
-                name(enc, mob, Component.text(name, NamedTextColor.GOLD));
-                runs.tellRoom(ar, enc.room, "§6A " + name + " leads this pack: §7it " + s.affix().hint() + ".");
-            }
-            scale(mob, health(ar, factor));
+            double[] from = s.marker() >= 0 ? points.get(s.marker()) : ar.geo.centre(enc.room);
+            enc.waveSize++;
+            enc.coming.add(new Coming(w, () -> join(ar, enc, s, w, from)));
         }
-        enc.waveSize = n;
+        bring(enc);
         if (w > 0) {
-            runs.tellRoom(ar, enc.room, "§cWave " + (w + 1) + " of " + enc.plan.waves().size() + ": §7" + n
+            runs.tellRoom(ar, enc.room, "§cWave " + (w + 1) + " of " + enc.plan.waves().size() + ": §7" + enc.waveSize
                     + " enemies.");
         }
-        return n;
+    }
+
+    /** One enemy of a wave appears; one that can't is not counted in its wave. */
+    private void join(ActiveRun ar, Encounter enc, Director.Spawn s, int w, double[] from) {
+        Entity mob = spawn(ar, enc, s.entry().mob(), near(ar, enc.room, from, enc.rng));
+        if (mob == null) {
+            enc.waveSize--;
+            return;
+        }
+        enc.alive.add(mob);
+        enc.waveOf.put(mob.getUniqueId(), w);
+        if (s.entry().leader()) {
+            enc.leaders.add(mob);
+        }
+        double factor = ar.healthFactor;
+        if (s.elite()) {
+            factor *= ar.kit.fights().tuning().eliteHealth();
+            enc.elites.put(mob.getUniqueId(), s.affix());
+            String name = s.affix().title() + " " + baseName(mob);
+            name(enc, mob, Component.text(name, NamedTextColor.GOLD));
+            runs.tellRoom(ar, enc.room, "§6A " + name + " leads this pack: §7it " + s.affix().hint() + ".");
+        }
+        scale(mob, health(ar, factor));
+    }
+
+    /** Brings a fight's next few enemies now, and the rest from the next tick on. */
+    private void bring(Encounter enc) {
+        for (int i = 0; i < PER_TICK && !enc.coming.isEmpty(); i++) {
+            enc.coming.poll().bring().run();
+        }
+        if (!enc.coming.isEmpty() && arrivalTask == null) {
+            arrivalTask = plugin.getServer().getScheduler().runTaskTimer(plugin, this::arrive, 1L, 1L);
+        }
+    }
+
+    /** Every tick while enemies are still to appear: a few more in each fight (none for a boss that fell). */
+    void arrive() {
+        boolean any = false;
+        for (ActiveRun ar : runs.runs()) {
+            for (Encounter enc : ar.encounters.values()) {
+                if (enc.bossMob != null && gone(enc.bossMob)) {
+                    enc.coming.clear();
+                }
+                bring(enc);
+                any |= !enc.coming.isEmpty();
+            }
+        }
+        if (!any && arrivalTask != null) {
+            arrivalTask.cancel();
+            arrivalTask = null;
+        }
     }
 
     static String baseName(Entity mob) {
@@ -517,13 +573,16 @@ final class Fights {
         List<double[]> points = ar.geo.markers(enc.room, "spawn");
         List<String> tags = ar.geo.markerTags(enc.room, "spawn");
         for (Director.Spawn s : Director.adds(ar.kit.fights().atTier(ar.rules.tier()), budget * ar.enemyFactor, tags, enc.rng)) {
-            Entity mob = spawn(ar, enc, s.entry().mob(),
-                    near(ar, enc.room, s.marker() >= 0 ? points.get(s.marker()) : ar.geo.centre(enc.room), enc.rng));
-            if (mob != null) {
-                enc.adds.add(mob);
-                scale(mob, health(ar, ar.healthFactor));
-            }
+            double[] from = s.marker() >= 0 ? points.get(s.marker()) : ar.geo.centre(enc.room);
+            enc.coming.add(new Coming(OWN_WAVE, () -> {
+                Entity mob = spawn(ar, enc, s.entry().mob(), near(ar, enc.room, from, enc.rng));
+                if (mob != null) {
+                    enc.adds.add(mob);
+                    scale(mob, health(ar, ar.healthFactor));
+                }
+            }));
         }
+        bring(enc);
         for (Player p : inRoom(ar, enc.room)) {
             p.playSound(p.getLocation(), "minecraft:item.goat_horn.sound.1", 1f, 1f);
         }
@@ -577,7 +636,7 @@ final class Fights {
         if (enc.wave + 1 >= enc.plan.waves().size()) {
             return;
         }
-        int left = enc.alive.size();
+        int left = enc.standing();
         boolean low = left <= Math.ceil(t.waveRemain() * enc.waveSize);
         boolean slow = now - enc.waveStartMs >= t.waveTimeoutSeconds() * 1000L && left <= t.waveTimeoutAlive() * enc.waveSize;
         if (!low && !slow) {
@@ -607,7 +666,8 @@ final class Fights {
                 } else if (enc.shieldDown.add(e.getUniqueId())) {
                     runs.tellRoom(ar, enc.room, "§aThe " + baseName(e) + "'s shield falls.");
                 }
-            } else if (a == Affix.RALLYING && now >= enc.nextRally.getOrDefault(e.getUniqueId(), 0L)) {
+            } else if (a == Affix.RALLYING && now >= enc.nextRally.getOrDefault(e.getUniqueId(), 0L)
+                    && !enc.coming(enc.waveOf.get(e.getUniqueId()))) { // (a rally waits for its whole pack)
                 enc.nextRally.put(e.getUniqueId(), now + t.rallyEverySeconds() * 1000L);
                 Integer wave = enc.waveOf.get(e.getUniqueId());
                 for (Entity mate : enc.alive) {
@@ -627,6 +687,9 @@ final class Fights {
     /** A shielded elite's shield holds while any other enemy of its wave stands. */
     private static boolean shieldUp(Encounter enc, Entity elite) {
         Integer wave = enc.waveOf.get(elite.getUniqueId());
+        if (enc.coming(wave)) {
+            return true;
+        }
         for (Entity e : enc.alive) {
             if (!e.equals(elite) && wave.equals(enc.waveOf.get(e.getUniqueId()))) {
                 return true;
@@ -669,7 +732,7 @@ final class Fights {
 
     /** With two or fewer enemies left in the last wave: they glow, so players can find them. */
     private void lastFew(ActiveRun ar, Encounter enc) {
-        if (enc.alive.isEmpty() || enc.alive.size() > 2 || enc.wave < enc.plan.waves().size() - 1
+        if (enc.alive.isEmpty() || enc.standing() > 2 || enc.wave < enc.plan.waves().size() - 1
                 || enc.hold.getAsBoolean()) { // a room event still brings more
             return;
         }
@@ -694,6 +757,7 @@ final class Fights {
         if (!mob.isValid() || mob.isDead()) {
             runs.event(ar, "boss " + boss.def().id() + " defeated after " + (now - boss.startMs()) / 1000 + "s, phase "
                     + (boss.phase() + 1) + ", mechanic hits " + boss.mechanicHits() + (boss.enraged() ? ", enraged" : ""));
+            enc.coming.clear();
             removeAll(enc.adds);
             enc.telegraphs.clear();
             hideBar(ar, enc);
@@ -717,10 +781,10 @@ final class Fights {
             runs.tell(ar, "§4" + name + " is enraged: it hits harder and calls for aid.");
             runs.event(ar, "boss " + boss.def().id() + " enraged");
         }
-        if (boss.enrageAdds(now, enc.adds.size())) {
+        if (boss.enrageAdds(now, enc.adds.size() + enc.coming.size())) {
             spawnAdds(ar, enc, t.rallyCallAdds());
         }
-        Mechanic m = boss.next(now, busy(enc), enc.adds.size());
+        Mechanic m = boss.next(now, busy(enc), enc.adds.size() + enc.coming.size());
         if (m != null) {
             mechanic(ar, enc, m, now);
         }
@@ -1098,6 +1162,7 @@ final class Fights {
         long now = clock.getAsLong();
         runs.event(ar, "room " + room + " cleared in " + (now - enc.startedMs) / 1000 + "s, downs "
                 + (ar.run.downs() - enc.downsAtStart) + ", elites " + enc.elites.values());
+        enc.coming.clear();
         removeAll(enc.alive);
         removeAll(enc.adds);
         removeAll(enc.extras);
@@ -1107,6 +1172,7 @@ final class Fights {
     /** The run ends: every fight's mobs and strays go. */
     void ended(ActiveRun ar) {
         for (Encounter enc : ar.encounters.values()) {
+            enc.coming.clear();
             removeAll(enc.alive);
             removeAll(enc.adds);
             removeAll(enc.extras);

@@ -31,11 +31,14 @@ import org.bukkit.configuration.ConfigurationSection;
  *                           everyone is ready); 0 = no lobby
  * @param maxHealth          the most max health the server allows a mob (spigot.yml attribute maxHealth.max):
  *                           health scaled past it is made up as damage reduction
+ * @param open               whether players can enter through the gates; closed, runs under way go on and lockers,
+ *                           refunds and staff runs keep working
  */
 public record RunSettings(int maxRuns, int countdownSeconds, int bossCountdownSeconds, int bleedOutSeconds,
         int reviveSeconds, double reviveRadius, double gateRadius, int graceSeconds, int finishSeconds,
         List<String> blockedCommands, int holdSeconds, Set<String> harmfulAuras, Set<String> helpfulAuras,
-        int selfReviveSeconds, int aloneBleedOutSeconds, int hintSeconds, int lobbySeconds, double maxHealth) {
+        int selfReviveSeconds, int aloneBleedOutSeconds, int hintSeconds, int lobbySeconds, double maxHealth,
+        boolean open) {
 
     /** The server's usual limit (spigot.yml on Main and Dev). */
     static final double DEFAULT_MAX_HEALTH = 2048;
@@ -46,7 +49,7 @@ public record RunSettings(int maxRuns, int countdownSeconds, int bossCountdownSe
             int selfReviveSeconds, int aloneBleedOutSeconds, int hintSeconds, int lobbySeconds) {
         this(maxRuns, countdownSeconds, bossCountdownSeconds, bleedOutSeconds, reviveSeconds, reviveRadius, gateRadius,
                 graceSeconds, finishSeconds, blockedCommands, holdSeconds, harmfulAuras, helpfulAuras, selfReviveSeconds,
-                aloneBleedOutSeconds, hintSeconds, lobbySeconds, DEFAULT_MAX_HEALTH);
+                aloneBleedOutSeconds, hintSeconds, lobbySeconds, DEFAULT_MAX_HEALTH, true);
     }
 
     static final List<String> DEFAULT_BLOCKED = List.of("home", "homes", "sethome", "spawn", "warp", "tpa",
@@ -81,7 +84,7 @@ public record RunSettings(int maxRuns, int countdownSeconds, int bossCountdownSe
         return names.stream().map(s -> s.toLowerCase(Locale.ROOT)).collect(Collectors.toUnmodifiableSet());
     }
 
-    /** Built-in settings (no lobby: the file's default turns it on). */
+    /** Built-in settings (no lobby and open: a settings.yml turns the lobby on, and is closed until it says open). */
     public static RunSettings defaults() {
         return new RunSettings(4, 4, 5, 30, 3, 2.5, 8, 300, 60, DEFAULT_BLOCKED, 60, Set.copyOf(DEFAULT_HARMFUL),
                 Set.copyOf(DEFAULT_HELPFUL), 5, 10, 60);
@@ -105,7 +108,7 @@ public record RunSettings(int maxRuns, int countdownSeconds, int bossCountdownSe
                 Math.max(1, s.getInt("self-revive-seconds", d.selfReviveSeconds())),
                 Math.max(1, s.getInt("alone-bleed-out-seconds", d.aloneBleedOutSeconds())),
                 Math.max(10, s.getInt("hint-seconds", d.hintSeconds())), lobby(s.getInt("lobby-seconds", DEFAULT_LOBBY)),
-                Math.max(1, s.getDouble("max-health", DEFAULT_MAX_HEALTH)));
+                Math.max(1, s.getDouble("max-health", DEFAULT_MAX_HEALTH)), s.getBoolean("open", false));
     }
 
     /** 0 or less: no lobby; otherwise at least 10 seconds. */

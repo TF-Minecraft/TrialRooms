@@ -551,8 +551,20 @@ public final class RunManager {
         return true;
     }
 
+    /** Whether the dungeons are closed to players (settings.yml open); says so when they are. */
+    private boolean closed(Player p) {
+        if (settings().open()) {
+            return false;
+        }
+        p.sendMessage("§cThe gate is sealed for now.");
+        return true;
+    }
+
     /** A player used a gate block: their party is named first, then a dungeon with difficulties asks which. */
     public void useGate(Player p, GateStore.Gate gate) {
+        if (closed(p)) {
+            return;
+        }
         if (askName(p, gate)) {
             return;
         }
@@ -566,6 +578,9 @@ public final class RunManager {
 
     /** A player opens a gate at a difficulty (null: the first, or none). */
     public void useGate(Player p, GateStore.Gate gate, String difficulty) {
+        if (closed(p)) { // (closed while they were choosing)
+            return;
+        }
         Location at = new Location(p.getWorld(), gate.x() + 0.5, gate.y() + 0.5, gate.z() + 0.5);
         open(p, gate.recipe(), at, ThreadLocalRandom.current().nextLong(), true, difficulty, true);
     }
@@ -692,6 +707,11 @@ public final class RunManager {
                 placer.release();
                 plugin.getLogger().warning("[dungeons] a run of " + recipeId + " failed to build: " + error);
                 group.forEach(m -> m.sendMessage("§cThe dungeon failed to build. Try the gate again, and tell staff if it keeps failing."));
+                return;
+            }
+            if (ranked && !settings().open()) { // closed while it was built: before the key is taken
+                placer.release();
+                group.forEach(this::closed);
                 return;
             }
             if (!keyPath.isBlank() && (!leader.isOnline() || !keys.take(leader, keyPath))) {
@@ -836,6 +856,10 @@ public final class RunManager {
 
     /** Holds the freed dungeon for the next leader in line who is online, and tells them. */
     private void offerNext() {
+        if (!settings().open()) {
+            sendAway();
+            return;
+        }
         if (heldFor != null || runs.size() + pendingStarts >= settings().maxRuns()) {
             return;
         }
@@ -853,6 +877,16 @@ public final class RunManager {
             announcePlaces();
             return;
         }
+    }
+
+    /** The dungeons closed: nobody waits for one any more. */
+    private void sendAway() {
+        if (heldFor != null) {
+            queue.add(0, new Waiting(heldFor, ""));
+            heldFor = null;
+        }
+        queue.forEach(w -> tell(w.leader(), "§cThe gate is sealed for now, so your party is no longer in line."));
+        queue.clear();
     }
 
     private void announcePlaces() {

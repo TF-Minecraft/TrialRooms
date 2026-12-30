@@ -449,9 +449,7 @@ public final class DungeonModule {
         File settingsFile = new File(root, "settings.yml");
         affixes = settingsFile.isFile() ? net.tfminecraft.trialrooms.dungeon.run.Affixes.load(
                 org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(settingsFile), problems) : null;
-        settings = settingsFile.isFile()
-                ? RunSettings.from(org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(settingsFile))
-                : RunSettings.defaults();
+        settings = RunSettings.from(org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(settingsFile));
         try {
             combat = net.tfminecraft.trialrooms.dungeon.combat.CombatSettings.from(settingsFile.isFile()
                     ? org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(settingsFile).getConfigurationSection("combat")

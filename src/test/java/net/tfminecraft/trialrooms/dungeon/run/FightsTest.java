@@ -225,6 +225,9 @@ class FightsTest {
   void ticks(int n) {
     for (int i = 0; i < n; i++) {
       runs.tick();
+      for (int k = 0; k < 10; k++) { // (a step every ten ticks)
+        runs.fights().arrive();
+      }
     }
   }
 
@@ -1097,6 +1100,84 @@ class FightsTest {
     assertEquals(DungeonRun.Room.CLEARED, ar.run.room(fight));
     // with nothing on the telegraph task, a tick does nothing
     runs.fights().telegraphTick();
+  }
+
+  /** A fight whose first few enemies have just appeared, the others still to come. */
+  Fights.Encounter arriving(PlayerMock a, int fight) {
+    runs.startRun(a, "delve", 1);
+    a.teleport(at(middle(fight)));
+    runs.tick();
+    return only().encounters.get(fight);
+  }
+
+  @Test
+  void aWaveAppearsAFewEnemiesATick() {
+    useKit(fightKit(tuning(24, 0), warden()));
+    PlayerMock a = player("Ann");
+    int fight = room(RoomType.COMBAT);
+    Fights.Encounter enc = arriving(a, fight);
+    int size = enc.plan.waves().getFirst().size();
+    assertTrue(size > 2 * Fights.PER_TICK, "a wave of " + size);
+    assertEquals(Fights.PER_TICK, enc.alive.size());
+    assertEquals(size, enc.standing());
+    assertTrue(said(a, ": " + size + "."), "players are told of all of them");
+    // the first ones fall at once: the rest still count, so no next wave, no glow, no open room
+    new ArrayList<>(enc.alive).forEach(this::kill);
+    Entity elite = mob(at(middle(fight)), "Elite");
+    runs.register(only(), elite, new double[] {0, 64, 0});
+    enc.alive.add(elite);
+    enc.waveOf.put(elite.getUniqueId(), 0);
+    enc.elites.put(elite.getUniqueId(), Affix.SHIELDED);
+    runs.tick();
+    assertFalse(enc.done());
+    assertEquals(-1, enc.nextWaveAtMs);
+    assertFalse(enc.lastFew);
+    assertEquals(0.4, runs.incomingFactor(elite), 1e-9, "its pack is still coming: the shield holds");
+    enc.elites.put(elite.getUniqueId(), Affix.RALLYING);
+    runs.tick();
+    assertTrue(enc.nextRally.isEmpty(), "a rally waits for its pack");
+    // the server brings the rest over the next ticks, then stops
+    server.getScheduler().performTicks(1);
+    assertEquals(1 + Fights.PER_TICK, enc.alive.size());
+    server.getScheduler().performTicks(size);
+    assertTrue(enc.coming.isEmpty());
+    assertEquals(1 + size - Fights.PER_TICK, enc.alive.size());
+    runs.tick();
+    assertFalse(enc.nextRally.isEmpty());
+    int before = spawned.size();
+    server.getScheduler().performTicks(5);
+    runs.fights().arrive();
+    assertEquals(before, spawned.size());
+  }
+
+  @Test
+  void enemiesStillToComeStayAwayOnceTheirFightIsOver() {
+    // one that can't appear isn't counted in its wave
+    useKit(fightKit(tuning(24, 0), warden()));
+    doReturn(null).when(mobs).spawn(anyString(), any(), anyInt());
+    PlayerMock a = player("Ann");
+    int fight = room(RoomType.COMBAT);
+    Fights.Encounter enc = arriving(a, fight);
+    server.getScheduler().performTicks(enc.waveSize);
+    assertEquals(0, enc.waveSize);
+    assertEquals(0, enc.standing());
+    // the run ends with enemies still to come
+    enc.coming.add(new Fights.Coming(0, () -> fail("the run is over")));
+    runs.end(only(), false, null);
+    assertTrue(enc.coming.isEmpty());
+    runs.fights().arrive();
+    // the boss falls before its adds appear
+    PlayerMock b = player("Bo");
+    int boss = room(RoomType.BOSS);
+    LivingEntity mob = living(LivingEntity.class, at(middle(boss)), "Warden");
+    doReturn(mob).when(mobs).spawn(eq("mob_boss"), any(), anyInt());
+    RunManager.ActiveRun ar = enter(b, boss);
+    ticks(settings.bossCountdownSeconds() * 2 + 2);
+    Fights.Encounter last = ar.encounters.get(boss);
+    kill(mob);
+    last.coming.add(new Fights.Coming(Fights.OWN_WAVE, () -> fail("the boss is dead")));
+    runs.fights().arrive();
+    assertTrue(last.coming.isEmpty());
   }
 
   @Test

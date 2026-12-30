@@ -19,6 +19,7 @@ public final class AttackState {
     private final AttackSpec spec;
     private final int recover;
     private final int staggerTicks;
+    private int grace;
     private Phase phase = Phase.WINDUP;
     private double wound;
     private int openLeft;
@@ -32,7 +33,13 @@ public final class AttackState {
 
     /** @param recover open ticks after a landed strike (may be scaled by difficulty tier) */
     public AttackState(AttackSpec spec, int recover, int staggerTicks) {
+        this(spec, recover, staggerTicks, 0);
+    }
+
+    /** @param grace ticks the finished windup is held before it strikes (its target's slow connection) */
+    public AttackState(AttackSpec spec, int recover, int staggerTicks, int grace) {
         this.spec = spec;
+        this.grace = grace;
         this.recover = recover;
         this.staggerTicks = staggerTicks;
     }
@@ -58,7 +65,7 @@ public final class AttackState {
         switch (phase) {
             case WINDUP -> {
                 wound += 1 / Math.max(1, slow);
-                if (wound >= spec.windup() - 1e-9) {
+                if (wound >= spec.windup() - 1e-9 && grace-- <= 0) {
                     phase = recover > 0 ? Phase.OPEN : Phase.OVER;
                     openLeft = recover;
                     return Step.STRIKE;

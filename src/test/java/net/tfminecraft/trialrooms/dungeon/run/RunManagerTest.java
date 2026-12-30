@@ -2173,6 +2173,57 @@ class RunManagerTest {
     assertEquals(List.of("m.key"), files.takeRefunds(a.getUniqueId()));
   }
 
+  static RunSettings open(boolean open, int maxRuns) {
+    return new RunSettings(maxRuns, 4, 5, 30, 3, 2.5, 8, 300, 60, List.of(), 30, java.util.Set.of(), java.util.Set.of(), 5,
+        10, 60, 0, 2048, open);
+  }
+
+  @Test
+  void closedDungeonsLetNobodyInAndKeepNoKey() {
+    PlayerMock a = player("Ann");
+    PlayerMock b = player("Bo");
+    PlayerMock c = player("Cy");
+    GateStore.Gate gate = gates.add(main.getBlockAt(10, 69, 10), "delve");
+    // closed while the dungeon was being built: no run, and the key stays
+    settings = open(true, 1);
+    CompletableFuture<Location> slow = new CompletableFuture<>();
+    placed = slow;
+    runs.useGate(a, gate);
+    settings = open(false, 1);
+    slow.complete(at(geo.entry(0)));
+    assertTrue(runs.runs().isEmpty());
+    verify(placer).release();
+    verify(keys, never()).take(any(), any());
+    // closed at the gate, and from the difficulty screen
+    placed = CompletableFuture.completedFuture(at(geo.entry(0)));
+    runs.useGate(a, gate);
+    runs.useGate(a, gate, null);
+    assertTrue(runs.runs().isEmpty());
+    // staff can still try one; it goes on while the gates close, and those in line are sent away
+    settings = open(true, 1);
+    runs.startRun(a, "delve", 1);
+    runs.useGate(b, gate);
+    runs.useGate(c, gate);
+    assertTrue(runs.queued(b));
+    settings = open(false, 1);
+    ticks(1);
+    assertFalse(runs.queued(b));
+    assertFalse(runs.queued(c));
+    assertEquals(1, runs.runs().size());
+    runs.end(runs.runOf(a), false, null);
+    runs.startRun(a, "delve", 1);
+    assertEquals(1, runs.runs().size(), "a staff run");
+    // a dungeon already held for a party is given up too
+    settings = open(true, 1);
+    runs.useGate(b, gate);
+    runs.end(runs.runOf(a), false, null);
+    ticks(1);
+    assertTrue(runs.queued(b), "held for Bo");
+    settings = open(false, 1);
+    ticks(1);
+    assertFalse(runs.queued(b));
+  }
+
   @Test
   void aFullGateQueuesPartiesAndHoldsTheNextDungeon() {
     settings = new RunSettings(1, 4, 5, 30, 3, 2.5, 8, 300, 60, List.of(), 30, java.util.Set.of(), java.util.Set.of(), 5, 10, 60);

@@ -27,10 +27,12 @@ import java.util.Locale;
  * @param chain       the skill cast the moment it ends unbroken (the next part of a combo), or null
  * @param interrupted the skill it falls back on when broken off, by a silence, a freeze or a stagger (its
  *                    alternative), or null
+ * @param grace       a swing at one player: it lands a moment later on a player with a slow connection
+ *                    ({@link CombatSettings#graceTicks})
  */
 public record AttackSpec(String id, int windup, int recover, double guard, double poise, boolean magic, Shape ground,
         double radius, double angle, boolean leave, boolean root, boolean forceGround, String strike, String start,
-        String interrupted, String chain) {
+        String interrupted, String chain, boolean grace) {
 
     /** What is marked on the ground while it winds up. */
     public enum Shape {
@@ -87,7 +89,8 @@ public record AttackSpec(String id, int windup, int recover, double guard, doubl
                 bool(option, "magic", false), shape, number(option, "radius", 3), number(option, "angle", 90),
                 leave == null ? shape == Shape.RING || shape == Shape.TARGET : Boolean.parseBoolean(leave),
                 bool(option, "root", true), bool(option, "forceground", false), option.apply("strike"),
-                option.apply("start"), option.apply("interrupted"), option.apply("chain"));
+                option.apply("start"), option.apply("interrupted"), option.apply("chain"),
+                bool(option, "grace", false));
     }
 
     private static String or(String a, String b) {

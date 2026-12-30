@@ -113,10 +113,10 @@ class CombatTest {
   void specsReadTheirOptions() {
     AttackSpec s = spec("windup=13;recover=16;guard=0.25;poise=0.1;magic=true;ground=cone;radius=4;angle=60;strike=Hit;start=Go;"
         + "interrupted=Alt;root=false;forceground=true;id=cleave;chain=Next");
-    assertEquals(new AttackSpec("cleave", 13, 16, 0.25, 0.1, true, Shape.CONE, 4, 60, false, false, true, "Hit", "Go", "Alt", "Next"), s);
+    assertEquals(new AttackSpec("cleave", 13, 16, 0.25, 0.1, true, Shape.CONE, 4, 60, false, false, true, "Hit", "Go", "Alt", "Next", false), s);
     assertTrue(s.staggers());
     AttackSpec d = spec("strike=Hit");
-    assertEquals(new AttackSpec("Hit", 13, 16, 0.5, 0, false, Shape.NONE, 3, 90, false, true, false, "Hit", null, null, null), d);
+    assertEquals(new AttackSpec("Hit", 13, 16, 0.5, 0, false, Shape.NONE, 3, 90, false, true, false, "Hit", null, null, null, false), d);
     assertFalse(d.staggers());
     assertTrue(spec("strike=Hit;ground=ring").leave(), "a ring is to be left");
     assertTrue(spec("strike=Hit;ground=target").leave());
@@ -153,6 +153,44 @@ class CombatTest {
     AttackState quick = new AttackState(spec("windup=1;recover=0;strike=H"), 30);
     assertEquals(Step.STRIKE, quick.tick(1));
     assertEquals(Phase.OVER, quick.phase());
+  }
+
+  @Test
+  void swingsWaitForAPlayersSlowConnection() {
+    AttackState s = new AttackState(spec("windup=2;recover=4;guard=0.5;strike=H"), 4, 30, 2);
+    for (int i = 0; i < 3; i++) {
+      assertEquals(Step.NOTHING, s.tick(1));
+    }
+    assertEquals(0.5, s.taken(0.3), "still winding up, guard and all");
+    assertEquals(Step.STRIKE, s.tick(1), "two ticks late");
+    for (int i = 0; i < 3; i++) {
+      assertEquals(Step.NOTHING, s.tick(1));
+    }
+    assertEquals(Step.OVER, s.tick(1), "its recovery is as long as ever");
+    CombatSettings d = CombatSettings.DEFAULTS;
+    assertEquals(List.of(0, 0, 1, 2, 3, 3), java.util.stream.IntStream.of(-1, 49, 50, 149, 150, 900)
+        .mapToObj(d::graceTicks).toList());
+    var none = new org.bukkit.configuration.file.YamlConfiguration();
+    none.set("ping-grace", 0);
+    assertEquals(0, CombatSettings.from(none).graceTicks(900), "switched off");
+    // only a swing written for it, and only at a player
+    org.bukkit.entity.Player far = org.mockito.Mockito.mock(org.bukkit.entity.Player.class);
+    org.mockito.Mockito.when(far.getPing()).thenReturn(120);
+    assertEquals(3, strikesAfter(far, "windup=1;recover=0;grace=true;strike=Hit"));
+    assertEquals(1, strikesAfter(far, "windup=1;recover=0;strike=Hit"));
+    assertEquals(1, strikesAfter(zombie(), "windup=1;recover=0;grace=true;strike=Hit"));
+  }
+
+  /** Ticks from an attack's start to its strike. */
+  int strikesAfter(Entity target, String options) {
+    control.cast.clear();
+    attacks.start(zombie(), target, spec(options));
+    int n = 0;
+    while (control.cast.stream().noneMatch(c -> c.startsWith("Hit"))) {
+      ticks(1);
+      n++;
+    }
+    return n;
   }
 
   @Test
@@ -203,9 +241,10 @@ class CombatTest {
     YamlConfiguration bad = new YamlConfiguration();
     bad.set("open-bonus", List.of());
     assertThrows(IllegalArgumentException.class, () -> CombatSettings.from(bad));
-    assertThrows(IllegalArgumentException.class, () -> new CombatSettings(List.of(0.1), -1, List.of(), List.of(), Map.of(), 0, 2, Map.of()));
-    assertThrows(IllegalArgumentException.class, () -> new CombatSettings(List.of(0.1), 0, List.of(), List.of(), Map.of(), -1, 2, Map.of()));
-    assertThrows(IllegalArgumentException.class, () -> new CombatSettings(List.of(0.1), 0, List.of(), List.of(), Map.of(), 0, 0.5, Map.of()));
+    assertThrows(IllegalArgumentException.class, () -> new CombatSettings(List.of(0.1), -1, List.of(), List.of(), Map.of(), 0, 2, 3, Map.of()));
+    assertThrows(IllegalArgumentException.class, () -> new CombatSettings(List.of(0.1), 0, List.of(), List.of(), Map.of(), -1, 2, 3, Map.of()));
+    assertThrows(IllegalArgumentException.class, () -> new CombatSettings(List.of(0.1), 0, List.of(), List.of(), Map.of(), 0, 0.5, 3, Map.of()));
+    assertThrows(IllegalArgumentException.class, () -> new CombatSettings(List.of(0.1), 0, List.of(), List.of(), Map.of(), 0, 2, -1, Map.of()));
   }
 
   @Test
@@ -248,7 +287,7 @@ class CombatTest {
     assertFalse(attacks.busy(z));
     assertEquals(List.of("TR_Cue_Dodge", "Hit", "TR_Cue_Clear"), control.cast, "no opening: no white flash");
     // a cue left out of the settings casts nothing
-    settings = new CombatSettings(List.of(0.3), 30, List.of(), List.of(), Map.of(), 0.2, 2, Map.of());
+    settings = new CombatSettings(List.of(0.3), 30, List.of(), List.of(), Map.of(), 0.2, 2, 3, Map.of());
     control.cast.clear();
     attacks.start(z, null, spec("windup=1;recover=0;strike=Hit"));
     ticks(1);
@@ -328,18 +367,18 @@ class CombatTest {
     assertEquals(Phase.OPEN, attacks.phase(mage), "stunned out of its swing");
     ticks(40);
     // a spell also breaks on an aura listed only among the stagger auras
-    settings = new CombatSettings(List.of(0.3), 30, List.of("Silenced"), List.of("Frozen"), Map.of(), 0.2, 2, CombatSettings.DEFAULTS.cues());
+    settings = new CombatSettings(List.of(0.3), 30, List.of("Silenced"), List.of("Frozen"), Map.of(), 0.2, 2, 3, CombatSettings.DEFAULTS.cues());
     control.auras.put(mage, Set.of("Frozen"));
     attacks.start(mage, null, spec("windup=4;recover=0;magic=true;strike=Bolt2"));
     ticks(1);
     assertEquals(Phase.OPEN, attacks.phase(mage), "frozen out of its spell");
     ticks(40);
     // slows: Slowness III (x1.6) and a slow aura (x1.3), at most twice as long
-    settings = new CombatSettings(List.of(0.3), 30, List.of(), List.of(), Map.of("Slowed", 1.3), 0.2, 2, CombatSettings.DEFAULTS.cues());
+    settings = new CombatSettings(List.of(0.3), 30, List.of(), List.of(), Map.of("Slowed", 1.3), 0.2, 2, 3, CombatSettings.DEFAULTS.cues());
     control.auras.put(mage, Set.of("Slowed"));
     mage.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 200, 2));
     assertEquals(2, attacks.slow(mage), 1e-9, "capped: a freeze never makes it tougher for long");
-    settings = new CombatSettings(List.of(0.3), 30, List.of(), List.of(), Map.of("Slowed", 1.3), 0.2, 3, CombatSettings.DEFAULTS.cues());
+    settings = new CombatSettings(List.of(0.3), 30, List.of(), List.of(), Map.of("Slowed", 1.3), 0.2, 3, 3, CombatSettings.DEFAULTS.cues());
     assertEquals(1.6 * 1.3, attacks.slow(mage), 1e-9);
     control.cast.clear();
     attacks.start(mage, null, spec("windup=4;recover=0;strike=Swing"));
@@ -522,7 +561,7 @@ class CombatTest {
     attacks.stop();
     assertFalse(control.cast.contains("Swing2_TRY"));
     // a slow aura the enemy doesn't carry changes nothing
-    settings = new CombatSettings(List.of(0.3), 30, List.of(), List.of(), Map.of("Chilled", 1.5), 0.2, 2, Map.of());
+    settings = new CombatSettings(List.of(0.3), 30, List.of(), List.of(), Map.of("Chilled", 1.5), 0.2, 2, 3, Map.of());
     assertEquals(1, attacks.slow(zombie()));
   }
 

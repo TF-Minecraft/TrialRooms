@@ -15,10 +15,10 @@
         <maven.compiler.release>21</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.proc>full</maven.compiler.proc>
-        <denareconomy.version>0.3.0</denareconomy.version>
-        <tlibs.version>2.4.0</tlibs.version>
-        <rpcharacters.version>2.45.0</rpcharacters.version>
-        <advancedcrafting.version>2.10.0</advancedcrafting.version>
+        <denareconomy.version>0.11.0</denareconomy.version>
+        <tlibs.version>2.9.1</tlibs.version>
+        <rpcharacters.version>2.53.3</rpcharacters.version>
+        <advancedcrafting.version>2.13.0</advancedcrafting.version>
         <gunsandgadgets.version>2.7.0</gunsandgadgets.version>
         <magic.version>0.18.0</magic.version>
     </properties>

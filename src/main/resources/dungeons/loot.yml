@@ -96,18 +96,18 @@ rewards:
 # rare budget, like an hour of mining or extreme infestations. Each cleared fight room pays its share
 # of the recipe's minutes; they wait in the locker and are the player's once back outside.
 # per-hour: item (TLibs path; gem = one gem pouch from gems; denars = coins) to how many a proper
-# player earns in an hour. Act 1 at the 1:40 step: Ignitium 18.9, iron ~1.15 per Ignitium, tin and
-# abyssalite fragment 18.9 / 40 each; rare items 69.1 IE: gem pouches in extreme infestations' mix,
-# dust at Ignitium / 40, ~85 denars. At each act change or step, move these with the act system.
+# player earns in an hour. Act 1: what an hour of extreme infestations pays (378 kills at Main's
+# Infestations rewards.yml of 2026-12-30), gem pouches in its mix. At each act change or step, and when
+# infestations change, move these with them (IE-STANDARD.md, Procedural dungeons).
 spoils:
   per-hour:
-    - {item: m.materials.ignitium, amount: 18.9}
-    - {item: v.iron_ingot, amount: 21.7}
-    - {item: m.materials.raw_tin, amount: 0.47}
-    - {item: m.materials.abyssalite_fragment, amount: 0.47}
-    - {item: m.currency.enchanted_dust, amount: 0.47}
-    - {item: gem, amount: 21.2}
-    - {item: denars, amount: 85}
+    - {item: m.materials.ignitium, amount: 26.5}
+    - {item: v.iron_ingot, amount: 29.9}
+    - {item: m.materials.raw_tin, amount: 0.67}
+    - {item: m.materials.abyssalite_fragment, amount: 0.67}
+    - {item: m.currency.enchanted_dust, amount: 0.67}
+    - {item: gem, amount: 29.9}
+    - {item: denars, amount: 87.7}
   gems:
     - {item: m.loot.basic_gemstone_pouch, weight: 60}
     - {item: m.loot.polished_gemstone_pouch, weight: 23}

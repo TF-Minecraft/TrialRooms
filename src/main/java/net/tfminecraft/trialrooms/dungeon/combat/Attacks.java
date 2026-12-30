@@ -13,6 +13,7 @@ import org.bukkit.Location;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Mob;
+import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -127,8 +128,10 @@ public final class Attacks implements Listener {
         MobControl.Area area = spec.ground() == AttackSpec.Shape.NONE || !(spec.forceGround() || marked.test(mob)) ? null
                 : area(mob, target, spec);
         int t = tier.applyAsInt(mob);
+        int grace = spec.grace() && target instanceof Player p ? settings.get().graceTicks(p.getPing()) : 0;
         Active a = new Active(mob, target,
-                new AttackState(spec, scaledRecover(spec.recover(), t), scaledStagger(settings.get().staggerTicks(), t)),
+                new AttackState(spec, scaledRecover(spec.recover(), t), scaledStagger(settings.get().staggerTicks(), t),
+                        grace),
                 area);
         active.put(mob.getUniqueId(), a);
         brokenOff.remove(mob.getUniqueId());

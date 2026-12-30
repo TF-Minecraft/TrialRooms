@@ -20,10 +20,12 @@ import org.bukkit.configuration.ConfigurationSection;
  *                      Slowness; leave out an aura that already gives Slowness)
  * @param maxSlow       the most times longer a windup can take, however slowed
  * @param slownessStep  how much longer each level of Slowness makes a windup (0.2: level I takes 1.2 times)
+ * @param pingGrace     the most ticks a swing waits for a player with a slow connection (0: never)
  * @param cues          the MythicMobs skill each cue casts on the enemy (glow colour and sound), by cue
  */
 public record CombatSettings(List<Double> openBonus, int staggerTicks, List<String> interruptAuras,
-        List<String> staggerAuras, Map<String, Double> slowAuras, double slownessStep, double maxSlow, Map<Cue, String> cues) {
+        List<String> staggerAuras, Map<String, Double> slowAuras, double slownessStep, double maxSlow, int pingGrace,
+        Map<Cue, String> cues) {
 
     /** The colour code: the same in every dungeon. */
     public enum Cue {
@@ -42,7 +44,7 @@ public record CombatSettings(List<Double> openBonus, int staggerTicks, List<Stri
     }
 
     public static final CombatSettings DEFAULTS = new CombatSettings(List.of(0.4, 0.35, 0.3, 0.25), 30,
-            List.of("Silenced", "Frozen", "Stun_Aura"), List.of("Frozen", "Stun_Aura"), Map.of(), 0.2, 2, defaultCues());
+            List.of("Silenced", "Frozen", "Stun_Aura"), List.of("Frozen", "Stun_Aura"), Map.of(), 0.2, 2, 3, defaultCues());
 
     private static Map<Cue, String> defaultCues() {
         Map<Cue, String> m = new LinkedHashMap<>();
@@ -56,15 +58,20 @@ public record CombatSettings(List<Double> openBonus, int staggerTicks, List<Stri
     }
 
     public CombatSettings {
-        if (openBonus.isEmpty() || staggerTicks < 0 || !(slownessStep >= 0) || !(maxSlow >= 1)) {
-            throw new IllegalArgumentException("combat: open-bonus needs a value, stagger-ticks and slowness-step not"
-                    + " negative, max-slow at least 1");
+        if (openBonus.isEmpty() || staggerTicks < 0 || !(slownessStep >= 0) || !(maxSlow >= 1) || pingGrace < 0) {
+            throw new IllegalArgumentException("combat: open-bonus needs a value, stagger-ticks, slowness-step and"
+                    + " ping-grace not negative, max-slow at least 1");
         }
         openBonus = List.copyOf(openBonus);
         interruptAuras = List.copyOf(interruptAuras);
         staggerAuras = List.copyOf(staggerAuras);
         slowAuras = Map.copyOf(slowAuras);
         cues = Map.copyOf(cues);
+    }
+
+    /** Ticks a swing waits for a player's connection: what they see is that much behind, and so is their dodge. */
+    public int graceTicks(int pingMs) {
+        return Math.max(0, Math.min(pingGrace, pingMs / 50));
     }
 
     /** The open bonus at an enemy level. */
@@ -99,6 +106,7 @@ public record CombatSettings(List<Double> openBonus, int staggerTicks, List<Stri
             }
         }
         return new CombatSettings(open, s.getInt("stagger-ticks", DEFAULTS.staggerTicks()), interrupt, stagger, slow,
-                s.getDouble("slowness-step", DEFAULTS.slownessStep()), s.getDouble("max-slow", DEFAULTS.maxSlow()), cues);
+                s.getDouble("slowness-step", DEFAULTS.slownessStep()), s.getDouble("max-slow", DEFAULTS.maxSlow()),
+                s.getInt("ping-grace", DEFAULTS.pingGrace()), cues);
     }
 }

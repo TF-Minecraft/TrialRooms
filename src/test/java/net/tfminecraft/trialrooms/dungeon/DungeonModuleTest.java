@@ -138,7 +138,7 @@ class DungeonModuleTest {
     assertSame(m.lootKit().sets(), m.sets());
     assertSame(m.lootKit().worth(), m.worth());
     assertNotNull(m.rewardRules(), "and its rewards");
-    assertEquals(18.9, m.spoils().perHour().get("m.materials.ignitium"), "and its spoils");
+    assertEquals(26.5, m.spoils().perHour().get("m.materials.ignitium"), "and its spoils");
     assertEquals(24, m.cosmetics().trophies().size(), "and its cosmetics");
     assertEquals(5, m.affixes().pool().size(), "and the weekly affixes from settings.yml");
     assertEquals(List.of(0.4, 0.35, 0.3, 0.25), m.combat().openBonus(), "and the combat section");

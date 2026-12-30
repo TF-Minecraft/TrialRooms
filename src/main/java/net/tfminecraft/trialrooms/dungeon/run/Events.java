@@ -272,6 +272,7 @@ final class Events {
         if (left <= 0) {
             ev.done = true;
             hideBar(ar, ev);
+            enc.coming.clear();
             fights.removeAll(enc.alive);
             for (Player p : runs.online(ar)) {
                 p.playSound(p.getLocation(), "minecraft:block.glass.break", 1f, 0.6f);
@@ -340,7 +341,7 @@ final class Events {
 
     /** A group of enemies, unless the room already has its fill. */
     private void group(ActiveRun ar, RoomEvent ev, Fights.Encounter enc, double budget) {
-        if (enc.alive.size() < ar.kit.events().most()) {
+        if (enc.standing() < ar.kit.events().most()) {
             fights.reinforce(ar, ev.room, budget, ev.spawnAt);
         }
     }

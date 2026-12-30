@@ -385,6 +385,9 @@ public class RunCoreTest {
     YamlConfiguration hp = new YamlConfiguration();
     hp.set("max-health", 1024);
     assertEquals(1024, RunSettings.from(hp).maxHealth());
+    assertFalse(RunSettings.from(hp).open(), "closed until settings.yml says open");
+    hp.set("open", true);
+    assertTrue(RunSettings.from(hp).open());
     assertThrows(IllegalArgumentException.class, () -> new RunRules(1, 1, "", 1, 1, 0, 1, "", 0, 0, 0, 0, -1));
     assertThrows(IllegalArgumentException.class,
         () -> new RunRules(1, 1, "", 1, 1, 0, 1, "", 0, 0, 0, 0, Double.POSITIVE_INFINITY));
