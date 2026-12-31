@@ -2249,11 +2249,28 @@ class RunManagerTest {
     assertEquals(DungeonRun.State.COMPLETE, run.state());
     // an OUT member coming back is a spectator again and is not pulled anywhere
     runs.sweep(b);
-    // the leader is in character selection (no active character) when a stop refunds the key
-    characterOf.remove("Ann");
+    // a run that was won is played to its end: neither a crash nor a stop gives its key back
+    files.recoverActive();
     runs.end(runs.runOf(a), true, null);
     verify(keys, never()).give(any(), any());
+    assertEquals(List.of(), files.takeRefunds(a.getUniqueId()));
+    // the leader is in character selection (no active character) when a stop refunds the key
+    runs.useGate(a, gates.add(main.getBlockAt(11, 69, 10), "delve"));
+    characterOf.remove("Ann");
+    runs.end(only(), true, null);
+    verify(keys, never()).give(any(), any());
     assertEquals(List.of("m.key"), files.takeRefunds(a.getUniqueId()));
+  }
+
+  @Test
+  void aKitThatVanishedWhileItWasBuiltTakesNoKey() {
+    PlayerMock a = player("Ann");
+    placed = new CompletableFuture<>();
+    runs.useGate(a, gates.add(main.getBlockAt(10, 69, 10), "delve"));
+    when(module.kits()).thenReturn(Map.of());
+    placed.complete(at(geo.entry(0)));
+    verify(keys, never()).take(any(), any());
+    assertTrue(runs.runs().isEmpty());
   }
 
   static RunSettings open(boolean open, int maxRuns) {

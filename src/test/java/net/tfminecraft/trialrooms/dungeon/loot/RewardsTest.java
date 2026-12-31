@@ -614,6 +614,12 @@ public class RewardsTest {
     r.deliver(ann, marks, "delve", 1, run2, 1, false);
     verify(ann, never()).sendMessage(Said.starts("+"));
     int before = locker.marks();
+    // a broken loot.yml: the marks wait instead of being lost
+    RewardRules good = rules;
+    rules = null;
+    assertThrows(IllegalStateException.class, () -> r.deliver(ann, marks, "delve", 1, run2, 1, false));
+    assertEquals(before, locker.marks());
+    rules = good;
     r.deliver(ann, marks, "delve", 1, UUID.randomUUID(), 1, true);
     assertEquals(before + 2, locker.marks());
     // a save that fails keeps it all in memory and says so

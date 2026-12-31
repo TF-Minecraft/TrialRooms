@@ -729,12 +729,17 @@ public final class RunManager {
                 group.forEach(this::closed);
                 return;
             }
+            DungeonKit kit = module.kits().get(entry.kit());
+            if (kit == null) { // (a reload took it away meanwhile: before the key is taken)
+                placer.release();
+                group.forEach(m -> Texts.error("gate.failed").send(m));
+                return;
+            }
             if (!keyPath.isBlank() && (!leader.isOnline() || !keys.take(leader, keyPath))) {
                 placer.release();
                 group.forEach(m -> Texts.error("gate.key-gone").send(m));
                 return;
             }
-            DungeonKit kit = module.kits().get(entry.kit());
             DungeonRun run = new DungeonRun(UUID.randomUUID(), recipeId, layout, entry.rules().lives(), clock.getAsLong());
             RunGeometry geo = new RunGeometry(layout, kit.catalog().cellSize(), kit.doorHeight(), placer.originX(),
                     placer.originY(), placer.originZ());
@@ -2195,6 +2200,7 @@ public final class RunManager {
         feat(ar, RunRewards.Moment.VAULT);
         spoils(ar, true);
         record(ar);
+        files.saveActive(ar.run.id(), ar.leader, ""); // (played to its end: a crash now owes no key)
     }
 
     /**
@@ -2396,6 +2402,7 @@ public final class RunManager {
         }
         ar.run.state(DungeonRun.State.FAILED);
         ar.finishAtMs = clock.getAsLong() + 5000L;
+        files.saveActive(ar.run.id(), ar.leader, ""); // (played to its end: a crash now owes no key)
         tell(ar, Texts.error("run.failed"));
     }
 
@@ -2468,7 +2475,8 @@ public final class RunManager {
         fights.ended(ar);
         ar.placer.release();
         files.clearActive(ar.run.id());
-        if (fault && !ar.keyPath.isBlank()) {
+        boolean over = outcome == DungeonRun.State.COMPLETE || outcome == DungeonRun.State.FAILED;
+        if (fault && !over && !ar.keyPath.isBlank()) {
             files.addRefund(ar.leader, ar.keyPath);
             Player leader = Bukkit.getPlayer(ar.leader);
             if (leader != null && characters.activeCharacterId(leader) != null) {

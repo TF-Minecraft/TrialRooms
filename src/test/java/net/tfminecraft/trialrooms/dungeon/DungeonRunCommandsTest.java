@@ -359,6 +359,7 @@ class DungeonRunCommandsTest {
     when(plugin.getServer()).thenReturn(srv);
     when(srv.getPluginManager()).thenReturn(pm);
     when(srv.getScheduler()).thenReturn(server.getScheduler());
+    when(srv.getServicesManager()).thenReturn(server.getServicesManager());
     when(plugin.getDataFolder()).thenReturn(temp.toFile());
     when(plugin.getLogger()).thenReturn(Logger.getLogger("t"));
     when(plugin.getName()).thenReturn("TrialRooms");
@@ -383,6 +384,7 @@ class DungeonRunCommandsTest {
     when(plugin.getServer()).thenReturn(srv);
     when(srv.getPluginManager()).thenReturn(pm);
     when(srv.getScheduler()).thenReturn(server.getScheduler());
+    when(srv.getServicesManager()).thenReturn(server.getServicesManager());
     when(plugin.getDataFolder()).thenReturn(temp.toFile());
     when(plugin.getLogger()).thenReturn(Logger.getLogger("t"));
     when(plugin.getName()).thenReturn("TrialRooms");

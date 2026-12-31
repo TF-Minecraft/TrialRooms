@@ -349,7 +349,10 @@ public final class DungeonRewards implements RunRewards, LockerExtras {
         int pay = f.marks();
         if (!restore) {
             RewardRules r = rules.get();
-            pay = Math.min(pay, Math.max(0, (r == null ? 0 : r.weeklyMarks()) - l.weekMarks()));
+            if (r == null && pay > 0) { // (a broken loot.yml: the find waits instead of losing its marks)
+                throw new IllegalStateException("no reward rules to pay marks by");
+            }
+            pay = r == null ? 0 : Math.min(pay, Math.max(0, r.weeklyMarks() - l.weekMarks()));
             l.weekMarks(l.weekMarks() + pay);
         }
         l.marks(l.marks() + pay);

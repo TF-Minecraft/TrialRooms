@@ -126,6 +126,25 @@ public final class LockerService {
         }
     }
 
+    /** A character's locker whether they play or not: the one in memory when there is one, else its file. */
+    Locker lockerOf(UUID player, String character) throws LockerStore.BrokenLocker {
+        Open o = open.get(player);
+        if (o != null && o.character().equals(character)) {
+            return o.locker();
+        }
+        Locker kept = unsaved.get(player + "/" + character);
+        return kept != null ? kept : store.read(player, character);
+    }
+
+    /** Saves a locker got from {@link #lockerOf}; false when that failed. */
+    boolean saveOf(UUID player, String character, Locker l) {
+        boolean ok = store.write(player, character, l);
+        if (ok) {
+            unsaved.remove(player + "/" + character);
+        }
+        return ok;
+    }
+
     private boolean newerWear(Player p, String character, long revision) {
         Long mark = p.getPersistentDataContainer().get(markKey(character), PersistentDataType.LONG);
         return mark != null && mark > revision

@@ -65,6 +65,10 @@ public final class Locker {
     private final Map<String, Integer> packed = new LinkedHashMap<>();
     /** Supplies handed out for a run that is not over yet (still counted as owned until they come back). */
     private final Map<String, Integer> out = new LinkedHashMap<>();
+    /** Where a dead character's own items are on their way to: "death owner character", or empty. */
+    private String bequest = "";
+    /** The deaths this character has inherited own items from (each hands over once). */
+    private final java.util.Set<String> inherited = new java.util.LinkedHashSet<>();
 
     public Locker() {
         for (int i = 0; i < LOADOUTS; i++) {
@@ -184,6 +188,27 @@ public final class Locker {
 
     public void clearOwed() {
         owed.clear();
+    }
+
+    // ---- estates (a dead character's own items go to the heir's owed ones)
+
+    /** The character's own items in here: what a worn loadout stood in for, and what is owed. */
+    List<byte[]> own() {
+        List<byte[]> own = new ArrayList<>(displaced.values());
+        own.addAll(owed);
+        return own;
+    }
+
+    String bequest() {
+        return bequest;
+    }
+
+    void bequest(String to) {
+        bequest = Objects.requireNonNull(to);
+    }
+
+    java.util.Set<String> inherited() {
+        return inherited;
     }
 
     // ---- rewards

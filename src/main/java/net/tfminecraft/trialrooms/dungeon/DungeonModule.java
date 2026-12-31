@@ -159,6 +159,7 @@ public final class DungeonModule {
         LockerService lockers = new LockerService(plugin, new LockerStore(root.resolve("lockers"), plugin.getLogger()),
                 ItemCodec.PAPER, characters::activeCharacterId, org.bukkit.entity.Player::saveData);
         runs.lockers(lockers);
+        net.tfminecraft.trialrooms.dungeon.locker.LockerEstate.start(plugin, lockers);
         runs.saver(org.bukkit.entity.Player::saveData);
         runs.findStore(new net.tfminecraft.trialrooms.dungeon.run.FindStore(root.resolve("finds"), plugin.getLogger()));
         runs.records(new net.tfminecraft.trialrooms.dungeon.run.Records(root.resolve("records.yml").toFile(),

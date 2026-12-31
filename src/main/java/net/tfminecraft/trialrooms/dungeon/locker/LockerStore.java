@@ -32,7 +32,7 @@ import org.bukkit.configuration.file.YamlConfiguration;
  * alone for staff) rather than started empty. Items that cannot safely go anywhere are written to
  * {@code lockers/quarantine/} for staff.
  */
-public final class LockerStore {
+public class LockerStore {
 
     static final String MAGIC = "TRLOCKER1";
 
@@ -169,6 +169,8 @@ public final class LockerStore {
         y.createSection("supplies", l.supplies());
         y.createSection("packed", l.packed());
         y.createSection("supplies-out", l.out());
+        y.set("bequest", l.bequest());
+        y.set("inherited", List.copyOf(l.inherited()));
         return y.saveToString();
     }
 
@@ -237,6 +239,8 @@ public final class LockerStore {
         pack.getKeys(false).forEach(k -> l.packed(k, pack.getInt(k)));
         ConfigurationSection away = section(y, "supplies-out");
         away.getKeys(false).forEach(k -> l.out(k, away.getInt(k)));
+        l.bequest(y.getString("bequest", ""));
+        l.inherited().addAll(y.getStringList("inherited"));
         l.revision(y.getLong("revision"));
         return l;
     }
