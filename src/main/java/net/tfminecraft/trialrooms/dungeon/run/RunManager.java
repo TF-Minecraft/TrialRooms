@@ -1814,7 +1814,14 @@ public final class RunManager {
         }
         List<String> owed = files.takeRefunds(p.getUniqueId());
         for (String key : owed) {
-            keys.give(p, key);
+            try {
+                keys.give(p, key);
+            } catch (RuntimeException e) { // (the item can't be made right now: it stays owed)
+                plugin.getLogger().log(java.util.logging.Level.SEVERE,
+                        "[dungeons] could not return a key to " + p.getName(), e);
+                files.addRefund(p.getUniqueId(), key);
+                continue;
+            }
             Texts.success("gate.key-returned").send(p);
         }
         if (!owed.isEmpty()) {

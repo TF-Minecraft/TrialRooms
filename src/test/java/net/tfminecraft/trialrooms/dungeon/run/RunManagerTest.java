@@ -1761,6 +1761,11 @@ class RunManagerTest {
     runs.giveRefunds(a);
     runs.giveRefunds(a);
     assertEquals(List.of(a), saved, "nothing owed, nothing to save");
+    // a key that can't be made right now stays owed
+    files.addRefund(a.getUniqueId(), "m.broken");
+    doThrow(new IllegalArgumentException("no item")).when(keys).give(a, "m.broken");
+    runs.giveRefunds(a);
+    assertEquals(List.of("m.broken"), files.takeRefunds(a.getUniqueId()));
     // no key, no save; one that fails stops nothing
     saved.clear();
     runs.startRun(a, "delve", 1);

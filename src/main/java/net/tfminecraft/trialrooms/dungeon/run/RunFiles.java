@@ -122,21 +122,22 @@ public final class RunFiles {
             YamlConfiguration y = YamlConfiguration.loadConfiguration(f);
             String leader = y.getString("leader");
             String key = y.getString("key", "");
-            if (leader != null && !key.isBlank()) {
-                addRefund(UUID.fromString(leader), key);
+            if (leader != null && !key.isBlank() && !addRefund(UUID.fromString(leader), key)) {
+                continue; // (the run's file still notes the key: the next start tries again)
             }
             f.delete();
         }
         return files.length;
     }
 
-    public void addRefund(UUID player, String keyPath) {
+    /** Notes a key owed to a player; false when that could not be written. */
+    public boolean addRefund(UUID player, String keyPath) {
         File f = root.resolve("refunds.yml").toFile();
         YamlConfiguration y = YamlConfiguration.loadConfiguration(f);
         List<String> keys = new ArrayList<>(y.getStringList(player.toString()));
         keys.add(keyPath);
         y.set(player.toString(), keys);
-        save(y, f);
+        return save(y, f);
     }
 
     /** Takes and clears the keys owed to a player; none when that can't be written (they would be paid again). */

@@ -79,6 +79,15 @@ class RunFilesTest {
     assertEquals(List.of(), f.takeRefunds(leader));
     Files.delete(temp.resolve("refunds.yml.tmp"));
     assertEquals(List.of("a", "b"), f.takeRefunds(leader));
+    // a refund that can't be noted leaves the run's file: the next start tries again
+    f.saveActive(run, leader, "c");
+    Files.createDirectories(temp.resolve("refunds.yml.tmp"));
+    f.recoverActive();
+    assertEquals(java.util.Set.of(run), f.activeRuns());
+    Files.delete(temp.resolve("refunds.yml.tmp"));
+    f.recoverActive();
+    assertEquals(java.util.Set.of(), f.activeRuns());
+    assertEquals(List.of("c"), f.takeRefunds(leader));
   }
 
   @Test
