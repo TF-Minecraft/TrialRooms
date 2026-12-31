@@ -4,7 +4,8 @@ name: TrialRooms
 version: '${project.version}'
 author: Drefvelin
 
-depend: [MythicMobs, TLibs, DenarEconomy]
+depend: [MythicMobs, TLibs, DenarEconomy, RPCharacters]
+softdepend: [MythicLib, MMOCore, AdvancedCrafting, MMOItems, GunsAndGadgets, Magic]
 
 commands:
   tr:

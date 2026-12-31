@@ -1,0 +1,653 @@
+# Every text the dungeons show. A key holds text, or any of type, text, channel, sound, prefix and subtitle.
+# Colours come from TLibs' message-style.yml: <text>, <val>, <accent>, <hint>, <success>, <error>, <warning>...
+# Not here: item names and lore, and what the spawner and chest editors of the old trial rooms say.
+
+# The gate, and why it stays shut.
+gate:
+  sealed: "The gate is sealed for now."
+  nowhere: "This gate leads nowhere. <text>Tell staff there is no dungeon <val>{dungeon}</val>."
+  no-difficulty: "This dungeon has no difficulty <val>{difficulty}</val>."
+  difficulty-locked: "<val>{difficulty}</val> opens once you have won <val>{needed}</val> here."
+  already-in: "You are already in a dungeon."
+  no-character: "You need an active character to do that."
+  not-leader: "Only your party leader can open the gate."
+  party-size: "This dungeon takes <val>{min}</val> to <val>{max}</val> players; <val>{here}</val> of your party are here."
+  no-key: "The gate needs a key in your hand."
+  broken: "The gate will not open. <text>Tell staff: {problem}"
+  opening: "The gate is opening..."
+  failed: "The way behind the gate collapsed. <text>Try the gate again, and tell staff if it keeps happening."
+  key-gone: "The key is gone; the gate closes."
+  move-failed: "You couldn't be brought through the gate. <text>Try it again."
+  key-returned: "A dungeon key you lost to a server stop has been returned to you."
+  not-open-yet: "<val>{difficulty}</val> is not open for you yet."
+  walked-off: "You are no longer at the gate."
+
+# The party's name on the boards.
+party:
+  bad-name: "A party name has 3 to 24 letters, numbers and spaces. <text>Type another."
+  named: "Your party goes on the boards as <accent>{name}</accent>."
+  not-asked: "No gate is waiting for your party's name."
+  ask: "Name your party for the leaderboards: type it in chat, or type <accent>cancel</accent>. {last}"
+  last: "<accent>[{name}]"
+  last-hover: "Use your last name again"
+  cancelled: "You step back from the gate."
+
+# Waiting for a free dungeon.
+queue:
+  free: "A dungeon is free for your party: <text>open the gate within <val>{seconds}</val> seconds."
+  sealed: "The gate is sealed for now, so your party is no longer in line."
+  moved: "Your party is now number <val>{place}</val> in line for a dungeon."
+  missed: "The dungeon held for your party was given to the next in line."
+  left: "Your party stops waiting for a dungeon."
+  full: "<warning>Every dungeon is taken right now.</warning> Your party is number <val>{place}</val> in line; you will be told when one is free. (<accent>/tr dungeon leave</accent> to stop waiting)"
+  behind-others: "<warning>Other parties are waiting for a dungeon.</warning> Your party is number <val>{place}</val> in line; you will be told when one is free. (<accent>/tr dungeon leave</accent> to stop waiting)"
+
+# The entrance room, before the doors open.
+lobby:
+  buttons: "Get ready in this room: {locker} {supplies} {ready} {insure}"
+  locker: "<accent>[Locker]"
+  locker-hover: "Put on a loadout of dungeon items, or stay in your own gear"
+  supplies: "<accent>[Supplies]"
+  supplies-hover: "Buy and pack what you take along: nothing heals on its own here"
+  ready: "<success>[Ready]"
+  ready-hover: "The doors open once everyone is ready"
+  insure: "<accent>[Insure a piece]"
+  insure-hover: "Pay marks so one worn piece is spared if you fall"
+
+# A run as a whole.
+run:
+  restart: "The server is restarting, so the run ends here. <text>Your key is returned and nothing you found is lost."
+  entered: "<accent>You step through the gate.</accent> Shared lives: <val>{lives}</val>. Leave at any time with <accent>/tr dungeon leave</accent>."
+  difficulty: "Difficulty: <val>{difficulty}</val> (tier <val>{tier}</val>)."
+  doors-open: "The doors are open."
+  no-room-for-map: "Your bags are <denied>full</denied>: no dungeon map for you"
+  one-ready: "<val>{player}</val> is <ready>ready</ready>"
+  lost: "Lost? The way on is {where}."
+  one-left: "<accent>{player}</accent> has left the dungeon."
+  leave: "You leave the dungeon."
+  vault: "<accent>The vault is yours.</accent> Step into the way out to leave. Everyone is sent home in <val>{seconds}</val> seconds."
+  win-not-saved: "Your win could not be saved, so it does not open anything yet. <text>Tell staff."
+  difficulty-open: "<val>{difficulty}</val> is now open for you in this dungeon."
+  failed: "Everyone is down: the run has failed."
+  no-command: "That doesn't work inside a dungeon. <text>Leave with <accent>/tr dungeon leave</accent>."
+  ended-by-staff: "Staff ended this run. <text>Your key is returned."
+  not-in: "You are not in a dungeon."
+  you-ready: "You are ready."
+  not-ready: "There is nothing to get ready for: <text>the doors are already open, or you are not in a dungeon."
+  week: "This week: <accent>{affix}</accent> ({hint})"
+  victory: "<header>Victory"
+  victory-below: "Step into the way out to leave"
+
+# Rooms with nothing to fight.
+room:
+  rest: "Rest room: <text>anyone who falls from now on wakes up here."
+  rest-short: "Rest room reached."
+  treasure: "A treasure room: <text>its cache keeps what you carry safe."
+  way-out: "<accent>This treasure room has a way out.</accent> Right-click it to leave alone with part of your finds."
+  way-out-short: "A way out is here."
+
+# Fights in rooms.
+fight:
+  seal: "The doors seal. <text>Enemies: <val>{count}</val>."
+  cleared: "<ready>The room is clear</ready><bar>The doors open"
+  wave: "Wave <val>{wave}</val> of <val>{waves}</val>: <text><val>{count}</val> enemies."
+  leader: "A <accent>{name}</accent> leads this pack: it {hint}."
+  more-coming: "<waiting>More enemies in</waiting> <val>{seconds}s</val><bar>{where}"
+  shield-falls: "The <accent>{name}</accent>'s shield falls."
+  remains: "The <accent>{name}</accent>'s remains crackle: step away!"
+  stronger: "The enemies nearby grow stronger."
+  guarded: "Its <busy>guard is up</busy>: the blow glances off"
+  seal-waves: "The doors seal. <text>Wave <val>1</val> of <val>{waves}</val>: <val>{count}</val> enemies."
+  one-left: "One enemy left."
+  two-left: "Two enemies left."
+
+# What makes a pack leader different: the word before its name, then "it ...".
+elite:
+  shielded:
+    title: "Shielded"
+    hint: "takes far less damage while its allies stand"
+  volatile:
+    title: "Volatile"
+    hint: "bursts soon after it dies: step away from its remains"
+  rallying:
+    title: "Rallying"
+    hint: "makes nearby allies hit harder every few seconds"
+
+# Each week's changes.
+weekly:
+  fortified:
+    title: "Fortified"
+    hint: "ordinary enemies are tougher"
+  tyrannical:
+    title: "Tyrannical"
+    hint: "bosses are tougher and hit harder"
+  volatile:
+    title: "Volatile"
+    hint: "every enemy bursts soon after it dies: step away from the remains"
+  raging:
+    title: "Raging"
+    hint: "badly wounded enemies hit much harder: finish them fast"
+  bolstering:
+    title: "Bolstering"
+    hint: "each enemy that dies makes those near it stronger: kill them together"
+
+# The boss.
+boss:
+  falls: "<accent>The guardian falls.</accent> The way to the vault is open."
+  awakens: "<accent>{boss}</accent> awakens."
+  enraged: "<accent>{boss}</accent> is enraged: <text>it hits harder and calls for aid."
+  slam: "<accent>{boss}</accent> raises its weapon over <val>{player}</val>!"
+  slam-you: "It slams where you stand in <val>{seconds}</val> seconds: move away!"
+  shockwave: "<accent>{boss}</accent> gathers its strength: get away from it!"
+  calls: "<accent>{boss}</accent> calls for aid."
+  phase: "<val>{boss}</val> staggers, then fights on harder<bar>phase <val>{phase}</val> of <val>{phases}"
+
+# Braziers, holding out and rune stones.
+event:
+  braziers: "<accent>The braziers in this room are cold.</accent> Enemies keep coming until all <val>{count}</val> burn: right-click one and stay beside it to light it."
+  endure: "<accent>The ice seals the doors.</accent> Hold out for <val>{seconds}</val> seconds."
+  runes: "<accent>Rune stones:</accent> watch the order they light up, then right-click them in that order. A wrong stone brings enemies."
+  brazier-lit: "<accent>{player}</accent> lights a brazier. (<val>{lit}</val> of <val>{count}</val>)"
+  braziers-done: "The last brazier is lit: <text>no more enemies will come."
+  endure-done: "Room held: <text>no more enemies will come."
+  runes-again: "The stones light their order again."
+  runes-wrong: "Wrong stone: enemies come. <text>Watch the order again."
+  runes-done: "Stones solved. <text>The way is open."
+
+# Falling and getting back up.
+down:
+  party: "You are down. <text>A party member crouching beside you for <val>{seconds}</val> seconds brings you back."
+  told: "<accent>{player}</accent> is down!"
+  revived: "<val>{reviver}</val> brings <val>{player}</val> <ready>back up</ready>"
+  wakes: "<accent>{player}</accent> wakes at the last safe room. Shared lives left: <val>{lives}</val>."
+  out: "No lives are left: you are out of this run. <text>Watch, or leave with <accent>/tr dungeon leave</accent>."
+  revived-with: "<val>{reviver}</val> brings <val>{player}</val> <ready>back up</ready> with <val>{item}</val>"
+  alone: "You are down. <text>Nobody can reach you: crouch for <val>{seconds}</val> seconds to get back up."
+  alone-fight: "You are down. <text>Nobody can reach you: crouch for <val>{seconds}</val> seconds to get back up. You can do this once per fight."
+  wait: "You are down. <text>Nobody can reach you, and you already got up once in this fight: in <val>{seconds}</val> seconds a shared life brings you back."
+  no-lives: "You are down. <text>Nobody can reach you, and you already got up once in this fight, with no lives left."
+  up: "You get back up."
+  up-fight: "You get back up. <text>If you go down again in this fight, you can't get up on your own."
+
+# Supplies used and found in a run.
+supplies:
+  only-these: "Only dungeon supplies work in a run."
+  pouch: "<accent>Your supply pouch:</accent> <val>{count}</val> supplies. Right-click one to use it."
+  pouch-empty: "Your supply pouch is empty. <text>Nothing heals on its own here: buy and pack supplies in the locker (<accent>/tr dungeon supplies</accent>)."
+  not-taken: "Your supplies could not be taken out of the locker. <text>Tell staff if this keeps happening."
+  retired: "<text>This supply is <denied>no longer used</denied> in dungeons"
+  not-running: "<text>Supplies only work <denied>in a dungeon run</denied>"
+  not-now: "<text>You <denied>can't use</denied> supplies now"
+  cooldown: "<waiting>Ready in</waiting> <val>{seconds}s"
+  not-hurt: "<text>You are <denied>not hurt</denied>"
+  no-mana: "<text>There is <denied>no mana</denied> to restore here"
+  mana-full: "<text>Your mana is <denied>full</denied>"
+  bandage-busy: "<text>Your bandage is <denied>already at work</denied>"
+  bandage-fight: "<text>There is <denied>no time</denied> to bind wounds in a fight"
+  bandage: "<busy>You bind your wounds</busy><bar>Taking damage stops it"
+  nobody-down: "<text>No downed ally within <val>{blocks}</val> blocks"
+  warded-already: "<text>You are <denied>already warded</denied>"
+  warded: "<ready>Warded</ready><bar>The {name} stops the next slowing or freezing effect"
+  bandage-torn: "The blow tears your bandage loose"
+  ward-used: "Your <val>{name}</val> <ready>wards it off</ready>"
+  found: "You find a <accent>{name}</accent> {where}"
+  too-dear: "<val>{count}</val> {name} cost <val>{cost}</val> marks; you have <val>{marks}</val>."
+  out: "Your supplies are out in a run; pack again once it is over."
+  none-left: "You have no more {name} to pack; buy some first."
+  pouch-full: "The pouch is full: take something out first."
+  rested: "<ready>Health and mana restored</ready><bar>You can rest here once per run"
+  rested-part: "<val>{percent}%</val> of your health and mana <ready>restored</ready><bar>You can rest here once per run"
+  after-fight: "in the fight's aftermath"
+  in-treasure: "in the treasure room"
+  bought: "Bought <val>{count}</val> {name} for <val>{cost}</val> marks."
+  bought-packed: "Bought <val>{count}</val> {name} for <val>{cost}</val> marks (<val>{packed}</val> packed)."
+
+# Finds carried, banked and brought home.
+finds:
+  # What a find is called (plain words, no colours).
+  label-marks: "{marks} dungeon marks"
+  label-item: "{item} and {marks} marks"
+  label-spoils: "Spoils: {spoils}"
+  none-waiting: "Nothing is waiting for you."
+  wait-outside: "What waits for you comes once you are out of the dungeon."
+  none-held: "You hold no finds: only runs that bank finds keep them until they come home."
+  banked: "<ready>Saved</ready><bar>What you carried is banked"
+  lost: "You fell: what you carried is lost. <text>Banked finds are safe."
+  gear-lost: "Your worn dungeon gear is destroyed."
+  not-handed: "Some of your finds could not be handed over yet: they wait for you. <text>Tell staff if this keeps happening."
+  some-home: "<val>{home}</val> of <val>{banked}</val> banked finds come home."
+  home: "Your finds come home."
+  came-home: "Finds came home: <text>{why}."
+  carry: "<accent>You carry a find:</accent> <val>{find}</val> (value <val>{value}</val>). Bank it or win to bring it home. {finds}"
+  button: "<accent>[Finds]"
+  button-hover: "See what you carry and what is banked"
+
+# The way out of a treasure room.
+exit:
+  none: "There is no way out for you here."
+  not-standing: "Only someone on their feet can take the way out."
+  too-far: "Stand by a way out in a treasure room to take it."
+  too-much: "Those finds are worth more than the way out lets you take."
+  taken: "You take the way out."
+  home: "You take <val>{count}</val> of your finds home."
+  over-limit: "That goes past what the way out lets you take (<val>{limit}</val>)."
+
+# Insuring a worn piece.
+insure:
+  not-here: "Insurance is bought in the entrance room of a run where your worn gear is at stake."
+  spared: "Your insured piece was spared: <text>it is back in your locker."
+  cancelled: "Insurance cancelled: your marks are back."
+  not-worn: "Wear that piece first: <text>put on its loadout in the locker."
+  too-dear: "Insuring it costs <val>{cost}</val> marks; you have <val>{marks}</val>."
+  done: "Insured for <val>{cost}</val> marks: <text>if you fall, this piece is spared."
+  refunded: "Your insurance was refunded: <text>you are not wearing that piece."
+
+# A difficulty's loot rules: at the gate and in chat.
+rules:
+  every-fights: "every {rooms} cleared fight rooms"
+  in-treasure: "in treasure rooms"
+  at-rest: "at the rest room"
+  boss-only: "What you find comes home only if the boss falls."
+  banked: "What you find is banked {where}."
+  and: "{first} and {last}"
+  keep-all: "If the run fails, you keep all you banked."
+  keep-none: "If the run fails, what you banked is lost too."
+  keep-some: "If the run fails, each banked find has a <val>{percent}%</val> chance to come home."
+  fall: "Fall, and what you carry is lost."
+  way-out: "Some treasure rooms hold a way out: leave alone, with finds worth up to half of what you would lose."
+  gear: "Your worn dungeon gear is at stake: fall, and it is destroyed."
+  boost: "Item chances and marks x<val>{factor}</val> for the risk."
+
+# Marks, spoils, trophies and skins.
+loot:
+  skin-failed: "You earned the <val>{skin}</val> skin, but it could not be unlocked. <text>Tell staff."
+  skin: "You unlocked the <accent>{skin}</accent> skin! <text>Use it on your own gear in <accent>/armourshop</accent>."
+  trophy-not-saved: "Your trophy could not be saved yet. <text>Tell staff."
+  first-trophy: "Your first win here earns a trophy: <accent>{trophy}</accent>! <text>It waits for you outside the dungeon."
+  trophy: "A trophy: <accent>{trophy}</accent>! <text>It waits for you outside the dungeon."
+  spoils-not-saved: "Your spoils could not be saved yet. <text>Tell staff."
+  spoils: "Spoils: <val>{spoils}</val> <text>(yours when you leave the dungeon)"
+  week-done: "You have had this week's loot from this dungeon: it pays marks only until the week turns."
+  finds-not-saved: "Your finds could not be saved yet. <text>Tell staff."
+  marks: "+<accent>{marks}</accent> dungeon marks <text>(<val>{total}</val> in your locker)"
+  found-not-saved: "You found {item}, but your locker could not be saved yet. <text>Tell staff."
+  found: "You found {item}! <text>It is in your dungeon locker."
+
+# The dungeon locker.
+locker:
+  unavailable: "You can't reach your dungeon locker right now. <text>Play a character, or tell staff if this keeps happening."
+  stays: "Dungeon items stay with you."
+  no-drop: "Dungeon items can't be dropped."
+  not-saved: "The locker could not be saved. <text>Tell staff if this keeps happening."
+  no-room: "Some of your own items found no room: <text>make space and they will come back."
+  claimed: "The items waiting for you are in your bags."
+  still-waiting: "<val>{count}</val> stacks still wait for you: <text>make room, then <accent>/tr dungeon claim</accent>."
+
+# Loadouts.
+loadout:
+  worn-first: "Take the worn loadout off first (wear your own gear) to change loadouts."
+  wrong-slot: "That doesn't go in the {slot} slot."
+  not-here: "Loadouts go on and come off only in a dungeon's entrance room, before its doors open."
+  worn: "You put on loadout <val>{loadout}</val>. <text>What it replaced waits in the locker."
+  own-gear: "You are back in your own gear."
+  already-worn: "A loadout is already on: wear your own gear first."
+  already-own: "You are already in your own gear."
+  empty: "Loadout <val>{loadout}</val> is empty."
+  cursor: "Put down the item you are holding first."
+  not-saved: "The locker could not be saved, so nothing changed. <text>Tell staff if this keeps happening."
+  own-not-saved: "You are back in your own gear, but the locker could not be saved. <text>Tell staff."
+  no-locker: "Your dungeon locker can't be used right now. <text>Tell staff if this keeps happening."
+
+# Buying with marks.
+shop:
+  unavailable: "That can't be bought."
+  too-dear: "That costs <val>{price}</val> marks; you have <val>{marks}</val>."
+  problem: "{problem}"
+  not-saved: "The locker could not keep it, so no marks were spent. <text>Tell staff if this keeps happening."
+  bought: "Bought {item} for <val>{price}</val> marks."
+
+# Trading gun parts.
+trade:
+  gone: "That gun is gone."
+  worn: "Take the worn loadout off first."
+  no-fit: "Those parts don't work together."
+  done: "The guns traded parts: <val>{part}</val>."
+
+# Socketing gems.
+socket:
+  gone: "That gem or item is gone."
+  done: "The gem is socketed."
+  broke: "The gem broke. <text>The item is unharmed."
+  no-fit: "It doesn't fit: <text>the item needs a free dungeon gem socket."
+
+# Set bonuses.
+gear:
+  none: "No set bonuses: wear dungeon gear in a dungeon."
+  header: "<header>Your dungeon gear"
+  line: "<bullet>{bonus}"
+
+# The boards.
+records:
+  under-par: "Under par (<val>{par}</val>): <text>the vault holds better loot."
+  par: "Par was <val>{par}</val>."
+  faster: "<accent>{party}</accent>'s best, <val>{time}</val> faster than before."
+  stays: "<accent>{party}</accent>'s best stays <val>{time}</val>."
+  no-dungeon: "There is no dungeon called <val>{dungeon}</val>."
+  header: "<header>Records of {dungeon}"
+  no-difficulty: "<val>{dungeon}</val> has no difficulty <val>{difficulty}</val>."
+  difficulty: " ({difficulty})"
+  new: "A new record: <val>{time}</val>{difficulty}"
+  placed: "Your time: <val>{time}</val>, place <val>{place}</val> on the board{difficulty}"
+  placed-week: "Your time: <val>{time}</val>, place <val>{place}</val> this week{difficulty}"
+  time: "Your time: <val>{time}</val>{difficulty}"
+  best: "Best"
+  none-yet: "<bullet><accent>{difficulty}</accent>: no clears yet"
+  of: "<bullet><accent>{difficulty}</accent>: <val>{time}</val> {party}"
+  board: "<header>{dungeon}{difficulty}{week}</header>{empty}"
+  this-week: ", this week"
+  board-empty: ": no clears yet"
+  entry: "<val>{place}. {time}</val> {party} ({day})"
+  party: "Party: <val>{names}"
+
+# A character's totals.
+totals:
+  none: "No dungeon totals to show."
+  header: "<header>Your dungeon totals</header> (this character)"
+  runs: "<bullet>Runs <val>{runs}</val>, cleared <val>{wins}"
+  fights: "<bullet>Kills <val>{kills}</val>, damage dealt <val>{dealt}</val>, taken <val>{taken}"
+  falls: "<bullet>Falls <val>{falls}</val>, revives <val>{revives}"
+
+# A run's summary.
+summary:
+  cleared: "<success>Cleared"
+  failed: "<error>Failed"
+  ended: "Ended"
+  header: "<header>Run summary</header><bar><val>{time}</val><bar>{outcome}"
+  member: "<bullet><accent>{player}</accent>: kills <val>{kills}</val>, dealt <val>{dealt}</val>, taken <val>{taken}</val>{falls}{revives}"
+  falls: ", falls <val>{count}"
+  revives: ", revives <val>{count}"
+
+# Bars at the top of the screen.
+bar:
+  clock: "⌛ <val>{time}</val>{best}{record}"
+  clock-best: "<bar>your best <val>{time}"
+  clock-record: "<bar>record <val>{time}"
+  ready: "<ready>Ready</ready> <val>{ready}/{here}</val><bar>{wait}"
+  doors-soon: "the doors open in <val>{seconds}s"
+  doors-alone: "the doors open by themselves in <val>{seconds}s"
+  click-ready: "click <success>[Ready]</success> when you are"
+  reviving: "<busy>Reviving</busy> <val>{player}"
+  being-revived: "<val>{player}</val> is <busy>reviving you</busy>"
+  getting-up: "<busy>Getting up"
+  down-crouch: "<danger>You are down</danger><bar>Crouch to get up"
+  down: "<danger>You are down</danger><bar>Lives left: <val>{lives}"
+  hold-out: "Hold out<bar><val>{seconds}s"
+  brazier: "<busy>Lighting the brazier"
+  boss: "<val>{boss}"
+  boss-phase: "<val>{boss}</val><bar>phase <val>{phase}"
+  resting: "<busy>Resting by the fire"
+
+# Where something is.
+direction:
+  one: "{blocks} block {where}{level}"
+  many: "{blocks} blocks {where}{level}"
+  ahead: "ahead"
+  behind: "behind you"
+  right: "to your right"
+  left: "to your left"
+  above: ", above"
+  below: ", below"
+
+# Names of the slots.
+slot:
+  helmet: "Helmet"
+  chestplate: "Chestplate"
+  leggings: "Leggings"
+  boots: "Boots"
+  ring: "Ring"
+  amulet: "Amulet"
+  artifact: "Artifact"
+  hotbar: "Hotbar"
+  off-hand: "Off hand"
+  hotbar-numbered: "Hotbar {number}"
+
+# Screens: the first line is the name, the rest is the lore.
+menu:
+  locker:
+    title: "Dungeon locker"
+    shop: |-
+      <accent>Mark shop</accent>
+      Your marks: <val>{marks}</val>
+      Buy the dungeon item you want.
+
+      <hint>Click to open
+    loadout: |-
+      <accent>Loadout {loadout}</accent>
+      Items: <val>{items}</val>
+      <hint>Click to edit
+    loadout-worn: |-
+      <accent>Loadout {loadout}</accent>
+      Items: <val>{items}</val>
+      <success>Worn now
+    wear: |-
+      <accent>Wear loadout {loadout}</accent>
+      Swaps your own items for this
+      loadout's. Only in a dungeon's
+      entrance room, before the doors open.
+    own: |-
+      <accent>Wear your own gear</accent>
+      The loadout goes back in the
+      locker; your own items come back.
+    help: |-
+      <accent>Dungeon items stay in the dungeons</accent>
+      <hint>Item, then slot:</hint> add it to the loadout
+      <hint>Filled slot:</hint> empty it
+      <hint>Gem, then item:</hint> socket it
+      <hint>Gun, then shift-click a gun:</hint> trade parts
+
+      One item can be in several loadouts.
+      Leaving a dungeon always gives
+      your own items back.
+    empty: |-
+      <accent>{slot}</accent>
+      <muted>Empty
+    back: "<accent>Back to the locker"
+  previous-page: "<accent>Previous page"
+  next-page: "<accent>Next page"
+  shop:
+    marks: |-
+      <accent>Your marks: {marks}</accent>
+      <hint>Click</hint> an item: buy its first rarity
+      <hint>Shift-click</hint>: buy its second
+    offer: "<accent>{item}"
+    price: "<hint>Click:</hint> <val>{rarity}</val> for <val>{marks}</val> marks"
+    price-second: "<hint>Shift-click:</hint> <val>{rarity}</val> for <val>{marks}</val> marks"
+  trade:
+    help: |-
+      <accent>Trade gun parts</accent>
+      <hint>Click</hint> a part to move it to the other gun.
+      Each gun keeps its strength.
+      A gun takes the set it has the most
+      parts of; rarer parts count more.
+    part: |-
+      <accent>Trade parts: {part}</accent>
+      Left gun: <val>{own}</val>
+      Right gun: <val>{other}
+  difficulty:
+    title: "Choose a difficulty"
+    name: |-
+      <accent>{difficulty}</accent>
+      Loot tier: <val>{tier}
+    enemies: "Enemies: <val>×{health}</val> health, <val>×{damage}</val> damage"
+    week: "This week: <val>{affixes}"
+    par: "Par: <val>{time}</val> (beat it: better vault)"
+    record: "Record: <val>{time}</val> by <val>{party}"
+    own: "{party}'s best: <val>{time}"
+    locked: "<error>Locked:</error> win <val>{difficulty}</val> here first."
+    enter: "<hint>Click to enter"
+  line: "{text}"
+  line-warning: "<error>{text}"
+  finds:
+    title: "Your finds"
+    info: "<accent>Your finds"
+    values: |-
+      Carried value: <val>{carried}</val>
+      Banked value: <val>{banked}
+    carried: "<error>✖ Carried: lost if you fall"
+    banked: "<success>✔ Banked: safe"
+    in-all: "<val>{count}</val> in all"
+    marks: "<accent>Dungeon marks"
+    marks-carried: "Carried: <val>{marks}</val><error>, lost if you fall"
+    marks-banked: "Banked: <val>{marks}"
+    spoils: "<accent>Room spoils"
+    only-marks: "<accent>{marks} dungeon marks"
+    name: "<val>{find}"
+    and-marks: "+<accent>{marks}</accent> dungeon marks"
+    value: "Value: <val>{value}"
+    listed: "<val>{count}× {item}"
+  exit:
+    title: "The way out: pick your finds"
+    info: |-
+      <accent>The way out</accent>
+      Leave alone, right now. You take home:
+      <bullet><val>only the finds you pick</val>
+
+      Pick up to value <val>{limit}</val>: half of
+      what you'd lose, or your best find.
+      The rest stays behind.
+    info-banked: |-
+      <accent>The way out</accent>
+      Leave alone, right now. You take home:
+      <bullet><val>your banked finds</val>
+      <bullet><val>the finds you pick</val>
+      Pick up to value <val>{limit}</val>: half of
+      what you'd lose, or your best find.
+      The rest stays behind.
+    safe: "<success>Comes home"
+    picked: "<success>Picked.</success> <hint>Click to put it back"
+    pick: "<hint>Click to take it"
+    stay: |-
+      <error>Stay</error>
+      Close this and stay in the run
+    leave: |-
+      <success>Leave now</success>
+      Picked: value <val>{picked}</val> of <val>{limit}
+  insure:
+    title: "Insure a worn piece"
+    info: |-
+      <accent>Insurance</accent>
+      <error>Your worn dungeon gear is at stake.</error>
+      Insure one piece: if you fall,
+      that piece is spared.
+      Pick it again to cancel: the
+      marks come back.
+
+      Your marks: <val>{marks}
+    nothing: |-
+      <accent>Nothing worn</accent>
+      Put on a loadout in the locker first.
+    insured: |-
+      Value: <val>{value}</val>
+      <success>Insured.</success> <hint>Click to cancel
+    piece: |-
+      Value: <val>{value}</val>
+      <hint>Click:</hint> insure for <val>{marks}</val> marks
+  supplies:
+    title: "Dungeon supplies"
+    pouch: |-
+      <accent>Supply pouch: {used}/{slots} slots</accent>
+      Your marks: <val>{marks}</val>
+
+      Packed supplies go into your next
+      run; unused ones come back here.
+
+      <error>Nothing heals on its own in a run:</error>
+      only healers, supplies and the
+      rest room's fire.
+    buy: "\nOwned: <val>{owned}</val>\n<hint>Click:</hint> buy one (marks: <val>{marks}</val>)\n<hint>Shift-click:</hint> buy five"
+    buy-out: "\nOwned: <val>{owned}</val>, in your run: <val>{out}</val>\n<hint>Click:</hint> buy one (marks: <val>{marks}</val>)\n<hint>Shift-click:</hint> buy five"
+    only-for: "Only for: <val>{dungeons}"
+    not-packed: "<accent>{name}: not packed"
+    packed: |-
+      Packed: <val>{packed}</val> of <val>{owned}</val>
+      <hint>Click:</hint> pack one more
+      <hint>Shift-click:</hint> take one out
+
+# Commands.
+command:
+  players-only: "Only players can use this command."
+  top-off: "There are no dungeon boards to read right now."
+  locker-off: "The dungeon lockers are shut right now."
+  no-permission: "You don't have permission to do that."
+
+# Command help.
+usage:
+  start: "Usage: <accent>/tr dungeon start <recipe> [seed] [difficulty]</accent> (in game)"
+  end: "Usage: <accent>/tr dungeon end <run id start></accent>"
+  rooms: "Usage: <accent>/tr dungeon rooms <run id start></accent>"
+  gate: "Usage: <accent>/tr dungeon gate add <recipe> | remove | list</accent> (in game, looking at a block)"
+  top: "Usage: <accent>/tr dungeon top <dungeon> [difficulty] [week]</accent><newline>Dungeons: <val>{dungeons}"
+  supplies: "Usage: <accent>/tr dungeon supplies give <player> <supply> [amount]</accent>"
+  loot: "Usage: <accent>/tr dungeon loot <player> [tier] [rarity|any] [item|gem|any] [set]</accent>"
+  marks: "Usage: <accent>/tr dungeon marks <player> <amount></accent> (the player needs a usable locker)"
+  mobtest: "Usage: <accent>/tr dungeon mobtest <mob> [tier 1-4] [leader]</accent> (in game)"
+  losses: "Usage: <accent>/tr dungeon losses <player></accent>"
+  restore: "Usage: <accent>/tr dungeon restore <player> <id></accent> (ids from <accent>/tr dungeon losses</accent>)"
+  map: "Usage: <accent>/tr dungeon <map|preview> <recipe> [seed]</accent><newline>Recipes: <val>{recipes}"
+  all: "Usage: <accent>/tr dungeon <map|preview|start> <recipe> [seed] | clear | reload | runs | end <run> | rooms <run> | allies | gate <add <recipe>|remove|list> | leave | ready | top <dungeon> | stats | locker [give <player>] | supplies [give <player> <supply> [amount]] | loot <player> [tier] [rarity|any] [item|gem] | marks <player> <amount> | finds | insure | losses <player> | restore <player> <id> | mobtest <mob> [tier] [leader] | attacks"
+
+# Only staff see these.
+staff:
+  allies-off: "<error>The ally filter is not running."
+  allies: "Ally filter: <text>{report}"
+  attacks: "<val>{count}</val> enemy attacks under way."
+  line: "{text}"
+  cleared: "Cleared <val>{count}</val> dungeon previews."
+  reloaded: "Dungeons reloaded: <val>{kits}</val> kits, <val>{recipes}</val> recipes, <val>{problems}</val> problems."
+  problem: "<bullet><error>{problem}"
+  bad-seed: "The seed must be a whole number."
+  failed: "{problem}"
+  layout: "<val>{recipe}</val> seed <val>{seed}</val>: <val>{rooms}</val> rooms (attempt <val>{attempt}</val>)"
+  map-line: "<val>{line}"
+  preview-building: "Building the preview..."
+  preview-failed: "<error>Preview failed: {problem}"
+  preview-built: "Preview built at <val>{x} {y} {z}</val> in <val>{world}</val>."
+  runs: "<val>{count}</val> dungeon runs."
+  run: "<bullet><val>{id}</val> {recipe} {state}, players <val>{players}</val>, lives <val>{lives}</val>, rooms cleared <val>{rooms}"
+  ended: "Ended run <val>{id}</val>."
+  no-run: "No run starts with <val>{id}</val>."
+  gates: "<val>{count}</val> dungeon gates."
+  gate: "<bullet><val>{world} {x} {y} {z}</val> leads to <val>{recipe}"
+  gate-look: "Look at the gate block (within 6 blocks)."
+  gate-removed: "Gate removed."
+  gate-none: "That block is no gate."
+  unknown-recipe: "Unknown recipe: <val>{recipe}</val>"
+  gate-added: "That block is now a gate to <val>{recipe}</val>."
+  no-supply: "No such online player with a locker, or no such supply. <text>Supplies: <val>{supplies}"
+  supplies-given: "Gave <val>{player}</val> <val>{amount}</val> {supply} (in their locker, not packed)."
+  not-saved: "The locker could not be saved; nothing changed."
+  hold-item: "Hold the item to give."
+  offline: "<val>{player}</val> is not online."
+  no-locker: "<val>{player}</val> has no usable locker (no character played?)."
+  item-given: "A copy is in <val>{player}</val>'s dungeon locker."
+  loot-off: "Dungeon loot is off (it needs MMOItems and AdvancedCrafting)."
+  bad-tier: "The tier must be a whole number."
+  gem-set: "Gems belong to no gear set: leave the set out."
+  loot-given: "<val>{item}</val> is in <val>{player}</val>'s dungeon locker."
+  bad-amount: "The amount must be a whole number."
+  marks: "<val>{player}</val> has <val>{marks}</val> dungeon marks."
+  no-mob: "There is no mob <val>{mob}</val>."
+  no-losses: "<val>{player}</val> has lost nothing in dungeons (that is still logged)."
+  losses: "Dungeon losses of <val>{player}</val> (latest last):"
+  no-loss: "No loss <val>#{id}</val> to give back (wrong id, or given back already)."
+  loss-restored: "Loss <val>#{id}</val> given back: it waits for the character of <val>{player}</val> that lost it, outside the dungeon."
+  member: "  member <val>{player}</val> {state} online room <val>{room}"
+  member-away: "  member <val>{player}</val> {state} away room <val>{room}"
+  room: "room <val>{room}</val> {type} {state} at <val>{x} {y} {z}</val> ({template}){event}"
+  mob: "<val>{mob}</val> at level <val>{level}</val>. <text>Its attacks show with <accent>/tr dungeon attacks</accent>."
+  mob-leader: "<val>{mob}</val> at level <val>{level}</val> as a leader. <text>Its attacks show with <accent>/tr dungeon attacks</accent>."
+  loss: "<val>#{id}</val> {time}<bar>{recipe}{difficulty}<bar>{why}<bar>{finds}{gear} {back}"
+  loss-finds: "<val>{count}</val> finds (value <val>{value}</val>)"
+  loss-gear: ", <val>{count}</val> worn pieces"
+  loss-returned: "<success>(given back)"
+  loss-button: "<success>[Give back]"

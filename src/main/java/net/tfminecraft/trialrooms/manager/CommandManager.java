@@ -1,5 +1,7 @@
 package net.tfminecraft.trialrooms.manager;
 
+import net.tfminecraft.trialrooms.Texts;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -11,24 +13,38 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
 
+import net.tfminecraft.trialrooms.TrialRooms;
+import net.tfminecraft.trialrooms.dungeon.DungeonCommand;
 import net.tfminecraft.trialrooms.environment.spawner.Spawner;
 
 public class CommandManager implements CommandExecutor, TabCompleter {
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        // Dungeon staff tools also work from the console.
+        if (args.length > 0 && args[0].equalsIgnoreCase("dungeon")) {
+            boolean forPlayers = args.length > 1
+                    && DungeonCommand.PLAYER_SUBCOMMANDS.contains(args[1].toLowerCase(Locale.ROOT));
+            if (!forPlayers && !sender.hasPermission("trialrooms.admin")) {
+                Texts.error("command.no-permission").send(sender);
+                return true;
+            }
+            new DungeonCommand(TrialRooms.getInstance().getDungeons())
+                    .run(sender, Arrays.copyOfRange(args, 1, args.length));
+            return true;
+        }
         if (!(sender instanceof Player player)) {
             sender.sendMessage("§cThis command can only be used by players.");
             return true;
         }
 
         if (!player.hasPermission("trialrooms.admin")) {
-            player.sendMessage("§cYou don't have permission to use this command.");
+            Texts.error("command.no-permission").send(player);
             return true;
         }
 
         if (args.length == 0) {
-            player.sendMessage("§cUsage: /tr resetcooldowns");
+            player.sendMessage("§cUsage: /tr resetcooldowns | dungeon");
             return true;
         }
         if(args[0].equalsIgnoreCase("resetcooldowns")) {
@@ -43,11 +59,18 @@ public class CommandManager implements CommandExecutor, TabCompleter {
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        if (!(sender instanceof Player player) || !player.hasPermission("trialrooms.admin") || args.length != 1) {
+        if (!(sender instanceof Player player) || !player.hasPermission("trialrooms.admin") || args.length == 0) {
             return Collections.emptyList();
         }
-        return "resetcooldowns".startsWith(args[0].toLowerCase(Locale.ROOT))
-                ? List.of("resetcooldowns") : Collections.emptyList();
+        if (args.length == 1) {
+            String prefix = args[0].toLowerCase(Locale.ROOT);
+            return List.of("resetcooldowns", "dungeon").stream().filter(s -> s.startsWith(prefix)).toList();
+        }
+        if (args[0].equalsIgnoreCase("dungeon")) {
+            return new DungeonCommand(TrialRooms.getInstance().getDungeons())
+                    .complete(Arrays.copyOfRange(args, 1, args.length));
+        }
+        return Collections.emptyList();
     }
     
 }

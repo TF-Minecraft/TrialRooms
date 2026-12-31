@@ -1,0 +1,342 @@
+# Dungeon loot. Shipped once; never overwritten. /tr dungeon reload applies changes.
+#
+# A dungeon item starts as an AdvancedCrafting recipe made of the act's standard material (so a
+# common piece matches what a player crafts this act), then its rarity and the dungeon's tier make
+# it stronger and add bonus stats, sockets for dungeon gems, a name and a look. Items are limited to
+# the classes their template allows, like crafted gear. They never break and never leave dungeons.
+
+# The act's standard ingredient for each recipe main type (AdvancedCrafting ingredient ids).
+# At an act change, move these with it.
+standard:
+  metal: steel_ingot
+  wood: refined_maplewood
+  # GunsAndGadgets' metal and wood for guns. (Mage weapons start from Magic's steel core.)
+  gun-metal: steel
+  gun-wood: maplewood
+
+# From the most common up. weight: how often (a tier's luck favours the rarer ones); power: how much
+# stronger than the standard piece; bonus: extra stats from the item's pool; sockets: empty sockets
+# that take dungeon gems; colour: the name's colour.
+rarities:
+  uncommon: {name: Uncommon, weight: 65, power: 1.15, bonus: 1, sockets: 0, colour: "#5fd35f"}
+  rare: {name: Rare, weight: 25, power: 1.3, bonus: 2, sockets: 1, colour: "#4f9cff"}
+  epic: {name: Epic, weight: 7, power: 1.5, bonus: 3, sockets: 2, colour: "#b05cff"}
+  legendary: {name: Legendary, weight: 3, power: 1.75, bonus: 4, sockets: 3, colour: "#ff9c2a"}
+
+# Dungeon tiers (a recipe's tier). power multiplies with the rarity's; luck makes each step up the
+# rarity list (1 + luck) times as likely.
+tiers:
+  1: {power: 1.0, luck: 0}
+  2: {power: 1.25, luck: 0.5}
+  3: {power: 1.55, luck: 1.0}
+  4: {power: 1.9, luck: 1.5}
+
+# The socket colour dungeon items carry: only dungeon gems fit it (TLibs socket-tier-groups).
+socket: Dungeon Gem
+
+# Stats rarity and tier never change: how a weapon handles, not how strong it is.
+unscaled: [movement_speed, attack_speed, arrow_velocity, entity_interaction_range, critical_strike_chance, blunt_power]
+
+# Bonus stats. Every pick is worth the same, so no roll is better than another: each bonus stat
+# gives bonus-worth [min, max] units at tier 1 (before the rarity's power), and worth says what one
+# unit of each stat is. The units follow GemInfusion's basic gems (a common basic gem of each stat,
+# mid-roll), the server's own measure of what stats are worth to each other.
+bonus-worth: [2, 4]
+worth:
+  max_health: 0.25
+  armor: 0.075
+  physical_damage_reduction: 1.1
+  projectile_damage_reduction: 1.1
+  magic_damage_reduction: 1.1
+  physical_damage: 2.1
+  projectile_damage: 2.1
+  magic_damage: 2.1
+  # lifesteal heals from damage dealt, which already grows with rarity and tier: half a gem's worth
+  lifesteal: 1.05
+
+# Bonus stat pools: the stats each kind of item can roll.
+bonus:
+  armour: [max_health, armor, physical_damage_reduction, projectile_damage_reduction, magic_damage_reduction]
+  melee: [physical_damage, max_health, lifesteal, physical_damage_reduction]
+  ranged: [projectile_damage, max_health, lifesteal, projectile_damage_reduction]
+  bard: [magic_damage, max_health, magic_damage_reduction, physical_damage_reduction]
+  mage: [magic_damage, max_health, magic_damage_reduction, physical_damage_reduction]
+  jewellery: [max_health, physical_damage, projectile_damage, magic_damage, physical_damage_reduction,
+    projectile_damage_reduction, magic_damage_reduction]
+
+# What runs hand out. Personal loot: each player rolls their own, for their own class, straight into
+# their locker. chance: the chance of an item at each moment (vault, boss, elite room, room event);
+# gem-chance: the share of won rolls that give a dungeon gem instead; pity: added to the next chance
+# after each roll that gives nothing (back to 0 on a win). marks: dungeon marks each moment pays,
+# spent in the locker's shop at prices (by rarity; items are made at shop-tier). weekly: each
+# character rolls items from runs: runs of each dungeon a week (later runs pay marks only) and earns
+# at most marks: marks a week. gems: the MMOItems gem template and the bonus pool of their one stat.
+rewards:
+  chance: {vault: 1.0, boss: 0.35, elite: 0.1, event: 0.15}
+  gem-chance: 0.25
+  pity: 0.1
+  marks: {vault: 10, boss: 5, elite: 2, event: 2}
+  weekly: {runs: 3, marks: 60}
+  prices: {rare: 30, epic: 80}
+  shop-tier: 1
+  gems: {template: gemstones.larimar, pool: jewellery}
+  # Reaching the vault within the run's par time (recipes.yml par:): extra marks (inside the weekly
+  # cap) and extra luck for the vault's roll (0.5 makes Normal roll like Hard and Hard like Nightmare).
+  par: {marks: 5, luck: 0.5}
+  # What finds are worth, by how strong they are: an item its rarity's value times its tier's power
+  # (tiers above), a dungeon gem gem times that, each mark mark, an hour of spoils spoils-hour. Value
+  # decides what a treasure room's way out lets a player take (up to half of what they would lose),
+  # and insure is the marks per point of value that insuring one worn piece costs on a difficulty
+  # with gear at stake. Players see values only on the finds screens, never on items.
+  value: {uncommon: 10, rare: 30, epic: 80, legendary: 200, gem: 0.5, mark: 1, spoils-hour: 40}
+  insure: 0.2
+
+# Spoils: what leaves the dungeon with the player (never dungeon gear). A dungeon is a run source of
+# the act system (ACT-SYSTEM.md rule 5): an hour of proper play pays a full act budget and a full
+# rare budget, like an hour of mining or extreme infestations. Each cleared fight room pays its share
+# of the recipe's minutes; they wait in the locker and are the player's once back outside.
+# per-hour: item (TLibs path; gem = one gem pouch from gems; denars = coins) to how many a proper
+# player earns in an hour. Act 1: what an hour of extreme infestations pays (378 kills at Main's
+# Infestations rewards.yml of 2026-12-30), gem pouches in its mix. At each act change or step, and when
+# infestations change, move these with them (IE-STANDARD.md, Procedural dungeons).
+spoils:
+  per-hour:
+    - {item: m.materials.ignitium, amount: 26.5}
+    - {item: v.iron_ingot, amount: 29.9}
+    - {item: m.materials.raw_tin, amount: 0.67}
+    - {item: m.materials.abyssalite_fragment, amount: 0.67}
+    - {item: m.currency.enchanted_dust, amount: 0.67}
+    - {item: gem, amount: 29.9}
+    - {item: denars, amount: 87.7}
+  gems:
+    - {item: m.loot.basic_gemstone_pouch, weight: 60}
+    - {item: m.loot.polished_gemstone_pouch, weight: 23}
+    - {item: m.loot.radiant_gemstone_pouch, weight: 11}
+    - {item: m.loot.mythical_gemstone_pouch, weight: 6}
+  coins:
+    - {item: m.currency.pouch_of_coins, value: 100}
+    - {item: m.currency.stack_of_coins, value: 10}
+    - {item: m.currency.handful_of_coins, value: 5}
+    - {item: m.currency.gold_coin, value: 1}
+
+# Cosmetics that leave dungeons (bragging, not strength). They roll only on runs that still roll
+# items this week (the weekly limit), on the run's difficulty. trophies: the boss may drop one, an
+# item (TLibs path; meant to be ItemsAdder trophy furniture) named for the feat, with the date and
+# the party; it waits in the locker like spoils. skins: the vault may unlock an ArmourShop set the
+# player doesn't have yet, by running unlock-command ({player}, {permission}) on the console.
+cosmetics:
+  unlock-command: "lp user {player} permission set {permission} true"
+  # A trophy is set per boss (boss: the kit's boss id) and difficulty; recipe: limits it to one
+  # dungeon (left out, it drops in every dungeon that boss ends). first: true gives it once, on a
+  # character's first win over that boss at that difficulty, besides the rest. The others are rolled
+  # in order and at most one drops a kill; guarantee: N makes it certain on the Nth kill without it
+  # (bad-luck protection, counted per character, back to 0 when it drops; list it before the others,
+  # as a kill where an earlier one drops doesn't count for it). Each boss gives its banner
+  # for the first win, its bust (rare, with a guarantee) and its mounted head.
+  trophies:
+    - {boss: ice_golem, difficulty: normal, first: true, item: ia.tfmc_dungeons:golem_banner_normal, name: "Ice Golem Banner"}
+    - {boss: ice_golem, difficulty: normal, chance: 0.03, guarantee: 25, item: ia.tfmc_dungeons:golem_bust_normal, name: "Ice Golem Bust"}
+    - {boss: ice_golem, difficulty: normal, chance: 0.05, item: ia.tfmc_dungeons:golem_head_normal, name: "Ice Golem Mounted Head"}
+    - {boss: garrison_captain, difficulty: normal, first: true, item: ia.tfmc_dungeons:garrison_captain_banner_normal, name: "Garrison Captain Banner"}
+    - {boss: garrison_captain, difficulty: normal, chance: 0.03, guarantee: 25, item: ia.tfmc_dungeons:garrison_captain_bust_normal, name: "Garrison Captain Bust"}
+    - {boss: garrison_captain, difficulty: normal, chance: 0.05, item: ia.tfmc_dungeons:garrison_captain_head_normal, name: "Garrison Captain Mounted Head"}
+    - {boss: garrison_captain, difficulty: hard, first: true, item: ia.tfmc_dungeons:garrison_captain_banner_hard, name: "Garrison Captain Banner (Hard)"}
+    - {boss: garrison_captain, difficulty: hard, chance: 0.04, guarantee: 20, item: ia.tfmc_dungeons:garrison_captain_bust_hard, name: "Garrison Captain Bust (Hard)"}
+    - {boss: garrison_captain, difficulty: hard, chance: 0.08, item: ia.tfmc_dungeons:garrison_captain_head_hard, name: "Garrison Captain Mounted Head (Hard)"}
+    - {boss: brood_mother, difficulty: hard, first: true, item: ia.tfmc_dungeons:brood_mother_banner_hard, name: "Brood Mother Banner (Hard)"}
+    - {boss: brood_mother, difficulty: hard, chance: 0.04, guarantee: 20, item: ia.tfmc_dungeons:brood_mother_bust_hard, name: "Brood Mother Bust (Hard)"}
+    - {boss: brood_mother, difficulty: hard, chance: 0.08, item: ia.tfmc_dungeons:brood_mother_head_hard, name: "Brood Mother Mounted Head (Hard)"}
+    - {boss: brood_mother, difficulty: nightmare, first: true, item: ia.tfmc_dungeons:brood_mother_banner_nightmare, name: "Brood Mother Banner (Nightmare)"}
+    - {boss: brood_mother, difficulty: nightmare, chance: 0.05, guarantee: 15, item: ia.tfmc_dungeons:brood_mother_bust_nightmare, name: "Brood Mother Bust (Nightmare)"}
+    - {boss: brood_mother, difficulty: nightmare, chance: 0.12, item: ia.tfmc_dungeons:brood_mother_head_nightmare, name: "Brood Mother Mounted Head (Nightmare)"}
+    - {boss: executioner, difficulty: nightmare, first: true, item: ia.tfmc_dungeons:executioner_banner_nightmare, name: "Executioner Banner (Nightmare)"}
+    - {boss: executioner, difficulty: nightmare, chance: 0.05, guarantee: 15, item: ia.tfmc_dungeons:executioner_bust_nightmare, name: "Executioner Bust (Nightmare)"}
+    - {boss: executioner, difficulty: nightmare, chance: 0.12, item: ia.tfmc_dungeons:executioner_head_nightmare, name: "Executioner Mounted Head (Nightmare)"}
+    - {boss: frost_mage, difficulty: nightmare, first: true, item: ia.tfmc_dungeons:frost_mage_banner_nightmare, name: "Frost Mage Banner (Nightmare)"}
+    - {boss: frost_mage, difficulty: nightmare, chance: 0.05, guarantee: 15, item: ia.tfmc_dungeons:frost_mage_bust_nightmare, name: "Frost Mage Bust (Nightmare)"}
+    - {boss: frost_mage, difficulty: nightmare, chance: 0.12, item: ia.tfmc_dungeons:frost_mage_head_nightmare, name: "Frost Mage Mounted Head (Nightmare)"}
+    - {boss: vaaramereios, difficulty: mythic, first: true, item: ia.tfmc_dungeons:vaaramereios_banner_mythic, name: "Banner of the North Angarroth Garrison Army (Mythic)"}
+    - {boss: vaaramereios, difficulty: mythic, chance: 0.08, guarantee: 10, item: ia.tfmc_dungeons:vaaramereios_bust_mythic, name: "General Vaaramereios Bust (Mythic)"}
+    - {boss: vaaramereios, difficulty: mythic, chance: 0.2, item: ia.tfmc_dungeons:vaaramereios_head_mythic, name: "General Vaaramereios Mounted Head (Mythic)"}
+  skins:
+    - {recipe: delve_seithr, difficulty: mythic, chance: 0.1, permission: armourshop.dungeon.seithr_mythic, name: "Seithr Mythic"}
+    - {recipe: dungeon_seithr, difficulty: mythic, chance: 0.1, permission: armourshop.dungeon.seithr_mythic, name: "Seithr Mythic"}
+    - {recipe: warband_seithr, difficulty: mythic, chance: 0.1, permission: armourshop.dungeon.seithr_mythic, name: "Seithr Mythic"}
+    - {recipe: dungeon_seithr, difficulty: hard, chance: 0.03, permission: armourshop.dungeon.seithr_frost, name: "Seithr Frost"}
+    - {recipe: dungeon_seithr, difficulty: nightmare, chance: 0.05, permission: armourshop.dungeon.seithr_glacial, name: "Seithr Glacial"}
+    - {recipe: warband_seithr, difficulty: hard, chance: 0.03, permission: armourshop.dungeon.seithr_frost, name: "Seithr Frost"}
+    - {recipe: warband_seithr, difficulty: nightmare, chance: 0.05, permission: armourshop.dungeon.seithr_glacial, name: "Seithr Glacial"}
+    - {recipe: delve_seithr, difficulty: hard, chance: 0.03, permission: armourshop.dungeon.seithr_frost, name: "Seithr Frost"}
+    - {recipe: delve_seithr, difficulty: nightmare, chance: 0.05, permission: armourshop.dungeon.seithr_frost, name: "Seithr Frost"}
+    - {recipe: delve_seithr, difficulty: nightmare, chance: 0.03, permission: armourshop.dungeon.seithr_glacial, name: "Seithr Glacial"}
+
+# What can drop. recipe: an AdvancedCrafting recipe; template: an MMOItems template (file.id) with
+# its own stats: [min, max]. %material% in the name is where the set's name goes. look: what it looks
+# like in its set (an armour weight, or a weapon's look; several: one by chance).
+items:
+  light_helmet: {recipe: light_helmet, slot: helmet, pool: armour, look: light, name: "Light %material% Helmet"}
+  light_chestplate: {recipe: light_chestplate, slot: chestplate, pool: armour, look: light, name: "Light %material% Chestplate"}
+  light_leggings: {recipe: light_leggings, slot: leggings, pool: armour, look: light, name: "Light %material% Leggings"}
+  light_boots: {recipe: light_boots, slot: boots, pool: armour, look: light, name: "Light %material% Boots"}
+  medium_helmet: {recipe: medium_helmet, slot: helmet, pool: armour, look: medium, name: "Medium %material% Helmet"}
+  medium_chestplate: {recipe: medium_chestplate, slot: chestplate, pool: armour, look: medium, name: "Medium %material% Chestplate"}
+  medium_leggings: {recipe: medium_leggings, slot: leggings, pool: armour, look: medium, name: "Medium %material% Leggings"}
+  medium_boots: {recipe: medium_boots, slot: boots, pool: armour, look: medium, name: "Medium %material% Boots"}
+  heavy_helmet: {recipe: heavy_helmet, slot: helmet, pool: armour, look: heavy, name: "Heavy %material% Helmet"}
+  heavy_chestplate: {recipe: heavy_chestplate, slot: chestplate, pool: armour, look: heavy, name: "Heavy %material% Chestplate"}
+  heavy_leggings: {recipe: heavy_leggings, slot: leggings, pool: armour, look: heavy, name: "Heavy %material% Leggings"}
+  heavy_boots: {recipe: heavy_boots, slot: boots, pool: armour, look: heavy, name: "Heavy %material% Boots"}
+  infantry_helmet: {recipe: infantry_helmet, slot: helmet, pool: armour, look: infantry, name: "Infantry %material% Cap"}
+  infantry_chestplate: {recipe: infantry_chestplate, slot: chestplate, pool: armour, look: infantry, name: "Infantry %material% Jacket"}
+  infantry_leggings: {recipe: infantry_leggings, slot: leggings, pool: armour, look: infantry, name: "Infantry %material% Leggings"}
+  infantry_boots: {recipe: infantry_boots, slot: boots, pool: armour, look: infantry, name: "Infantry %material% Boots"}
+  mage_helmet: {recipe: mage_helmet, slot: helmet, pool: armour, look: mage, name: "Mage %material% Hood"}
+  mage_chestplate: {recipe: mage_chestplate, slot: chestplate, pool: armour, look: mage, name: "Mage %material% Robes"}
+  mage_leggings: {recipe: mage_leggings, slot: leggings, pool: armour, look: mage, name: "Mage %material% Leggings"}
+  mage_boots: {recipe: mage_boots, slot: boots, pool: armour, look: mage, name: "Mage %material% Boots"}
+  sword: {recipe: sword, slot: weapon, pool: melee, look: sword, name: "%material% Sword"}
+  shortsword: {recipe: shortswords, slot: weapon, pool: melee, look: shortsword, name: "%material% Shortsword"}
+  battleaxe: {recipe: battleaxe, slot: weapon, pool: melee, look: battleaxe, name: "%material% Battleaxe"}
+  dagger: {recipe: dagger, slot: weapon, pool: melee, look: dagger, name: "%material% Dagger"}
+  warhammer: {recipe: warhammer, slot: weapon, pool: melee, look: warhammer, name: "%material% Warhammer"}
+  spear: {recipe: spear, slot: weapon, pool: melee, look: spear, name: "%material% Spear"}
+  polearm: {recipe: polearm, slot: weapon, pool: melee, look: polearm, name: "%material% Polearm"}
+  longsword: {recipe: longsword, slot: weapon, pool: melee, look: longsword, name: "%material% Longsword"}
+  greathammer: {recipe: greathammer, slot: weapon, pool: melee, look: greathammer, name: "%material% Greathammer"}
+  greataxe: {recipe: greataxe, slot: weapon, pool: melee, look: greataxe, name: "%material% Greataxe"}
+  lute: {recipe: lute, slot: weapon, pool: bard, look: lute, name: "%material% Lute"}
+  shortbow: {recipe: shortbow, slot: weapon, pool: ranged, look: shortbow, name: "%material% Shortbow"}
+  crossbow: {recipe: crossbow, slot: weapon, pool: ranged, look: crossbow, name: "%material% Crossbow"}
+  longbow: {recipe: longbow, slot: weapon, pool: ranged, look: longbow, name: "%material% Longbow"}
+  # Guns (GunsAndGadgets): each part rolls its own shape and set; a gun's bonus stats and sockets are
+  # part of its power. Mage weapons (Magic) come with their runes: as many as a crafted one of the act's
+  # metal has sockets (runes), and their rarity's gem sockets are more runes (at most four).
+  rifle: {weapon: gun.rifle, classes: [Musketeer], slot: weapon, name: "%material% Rifle"}
+  pistol: {weapon: gun.pistol, classes: [Musketeer], slot: weapon, name: "%material% Pistol"}
+  shotgun: {weapon: gun.shotgun, classes: [Musketeer], slot: weapon, name: "%material% Shotgun"}
+  launcher: {weapon: gun.launcher, classes: [Musketeer], slot: weapon, name: "%material% Launcher"}
+  staff: {weapon: magic.staff, runes: 2, classes: [Invoker], slot: weapon, pool: mage, look: staff, name: "%material% Mage Staff"}
+  wand: {weapon: magic.wand, runes: 1, classes: [Conjurer], slot: weapon, pool: mage, look: wand, name: "%material% Mage Wand"}
+  mage_blade: {weapon: magic.sword, runes: 1, classes: [Battlemage], slot: weapon, pool: mage, look: mage_blade, name: "%material% Mage Blade"}
+  shield: {recipe: shield, slot: off_hand, pool: armour, look: shield, name: "%material% Shield"}
+  banner: {recipe: banner, slot: off_hand, pool: armour, look: standard, name: "%material% Battle Standard"}
+  ring: {template: ring.fine_jeweled_ring, slot: ring, pool: jewellery, look: [ring_1, ring_2], name: "%material% Ring", stats: {max_health: [0.4, 0.8]}}
+  amulet: {template: amulet.fine_pendant_amulet, slot: amulet, pool: jewellery, look: [amulet_1, amulet_2], name: "%material% Amulet", stats: {max_health: [0.4, 0.8]}}
+  artifact: {template: artifact.good_bracelet, slot: artifact, pool: jewellery, look: [bracelet], name: "%material% Bracelet", stats: {max_health: [0.4, 0.8]}}
+  medal: {template: artifact.good_medal, slot: artifact, pool: jewellery, look: [medal], name: "%material% Medal", stats: {max_health: [0.4, 0.8]}}
+  chalice: {template: artifact.good_chalice, slot: artifact, pool: jewellery, look: [chalice], name: "%material% Chalice", stats: {max_health: [0.4, 0.8]}}
+  mirror: {template: artifact.good_mirror, slot: artifact, pool: jewellery, look: [mirror], name: "%material% Mirror", stats: {max_health: [0.4, 0.8]}}
+
+# Names: prefixes are for gems (items take their set's name); epic and legendary items also get a suffix.
+names:
+  prefixes: [Deepstone, Lanternlit, Vaultborn, Sealed, Hollow, Buried, Forgotten, Candleworn, Ironbound, Dustbound]
+  suffixes: [of the Long Dark, of the Last Lantern, of Sealed Doors, of the Deep Vault, of Old Oaths, of the Quiet Halls, of Fallen Stone, of the Unopened Gate]
+
+# Looks: where a set's looks are (TLibs item paths): this, the set's id, _ and the item's look.
+looks: "ia.tfmc_dungeons:"
+
+# Gear sets. An item belongs to a set of its rarity. dungeons: the recipes it drops in (none: any).
+# armour and jewellery: bonuses at so many pieces, in bonus units (worth, above) times the pieces'
+# power; armour at 2 and 4 of its helmet, chestplate, leggings and boots, jewellery at 2 and 4 of its
+# ring, amulet and two artifacts. trait: what its weapons do (kind and how much), stronger by half
+# with 2 pieces of its armour; off-hand pieces give two fifths of it. Every set's bonuses add up to the
+# same units (damage raises physical, projectile and magic damage alike and counts once, as each class
+# deals one), and the traits are meant to be worth the same. gun: the colours of its gun parts (metal,
+# wood, fittings).
+sets:
+  delver:
+    name: Delver
+    rarity: uncommon
+    dungeons: []
+    armour: {2: {max_health: 3}, 4: {armor: 3, max_health: 3}}
+    jewellery: {2: {max_health: 2}, 4: {lifesteal: 2, max_health: 2}}
+    gun: ["#827a70", "#896727", "#6f5134"]
+    trait: {kind: opening, value: 0.15}
+  sellsword:
+    name: Sellsword
+    rarity: uncommon
+    dungeons: []
+    armour: {2: {damage: 3}, 4: {damage: 6}}
+    jewellery: {2: {lifesteal: 2}, 4: {damage: 4}}
+    gun: ["#959ea8", "#584638", "#827a70"]
+    trait: {kind: execute, value: 0.12}
+  warden:
+    name: Warden
+    rarity: rare
+    dungeons: []
+    armour: {2: {armor: 3}, 4: {physical_damage_reduction: 3, max_health: 3}}
+    jewellery: {2: {physical_damage_reduction: 2}, 4: {max_health: 4}}
+    gun: ["#959ea8", "#896727", "#e0c36c"]
+    trait: {kind: ward, value: 0.1}
+  gravebound:
+    name: Gravebound
+    rarity: rare
+    dungeons: []
+    armour: {2: {lifesteal: 3}, 4: {max_health: 4, lifesteal: 2}}
+    jewellery: {2: {lifesteal: 2}, 4: {magic_damage_reduction: 2, max_health: 2}}
+    gun: ["#5d6268", "#ded3b9", "#c9bb9d"]
+    trait: {kind: mend, value: 0.05}
+  ember:
+    name: Emberforged
+    rarity: epic
+    dungeons: []
+    armour: {2: {damage: 3}, 4: {damage: 6}}
+    jewellery: {2: {damage: 2}, 4: {damage: 4}}
+    gun: ["#4c4854", "#73503f", "#4c4854"]
+    trait: {kind: burn, value: 0.4}
+  duskwoven:
+    name: Duskwoven
+    rarity: epic
+    dungeons: []
+    armour: {2: {damage: 3}, 4: {damage: 4, projectile_damage_reduction: 2}}
+    jewellery: {2: {damage: 2}, 4: {damage: 2, max_health: 2}}
+    gun: ["#565a70", "#5f5090", "#adb2bc"]
+    trait: {kind: composed, value: 0.1}
+  drowned:
+    name: Drowned Crown
+    rarity: legendary
+    dungeons: []
+    armour: {2: {magic_damage_reduction: 3}, 4: {max_health: 4, armor: 2}}
+    jewellery: {2: {magic_damage_reduction: 2}, 4: {max_health: 2, armor: 2}}
+    gun: ["#9c8843", "#479093", "#f0c968"]
+    trait: {kind: chill, value: 2}
+  firstlight:
+    name: Firstlight
+    rarity: legendary
+    dungeons: []
+    armour: {2: {max_health: 3}, 4: {max_health: 3, damage: 3}}
+    jewellery: {2: {max_health: 2}, 4: {damage: 4}}
+    gun: ["#ddd3be", "#734543", "#f0c968"]
+    trait: {kind: radiance, value: 0.02}
+  garrison:
+    name: Seithr Garrison
+    rarity: uncommon
+    dungeons: [delve_seithr, dungeon_seithr, warband_seithr]
+    armour: {2: {armor: 3}, 4: {armor: 3, projectile_damage_reduction: 3}}
+    jewellery: {2: {armor: 2}, 4: {max_health: 4}}
+    gun: ["#4a967f", "#584638", "#b4884c"]
+    trait: {kind: brace, value: 0.08}
+  court:
+    name: Seithr Court
+    rarity: rare
+    dungeons: [delve_seithr, dungeon_seithr, warband_seithr]
+    armour: {2: {damage: 3}, 4: {damage: 3, armor: 3}}
+    jewellery: {2: {damage: 2}, 4: {lifesteal: 4}}
+    gun: ["#959ea8", "#7d5382", "#93775a"]
+    trait: {kind: duel, value: 0.12}
+  marquis:
+    name: Seithr Marquis
+    rarity: epic
+    dungeons: [delve_seithr, dungeon_seithr, warband_seithr]
+    armour: {2: {physical_damage_reduction: 3}, 4: {magic_damage_reduction: 3, max_health: 3}}
+    jewellery: {2: {projectile_damage_reduction: 2}, 4: {max_health: 2, armor: 2}}
+    gun: ["#51617b", "#584638", "#adb2bc"]
+    trait: {kind: rime, value: 2}
+  royal:
+    name: Seithr General's
+    rarity: legendary
+    dungeons: [delve_seithr, dungeon_seithr, warband_seithr]
+    armour: {2: {damage: 3}, 4: {damage: 6}}
+    jewellery: {2: {max_health: 2}, 4: {damage: 4}}
+    gun: ["#4a967f", "#476599", "#cfa86c"]
+    trait: {kind: shards, value: 0.4}
