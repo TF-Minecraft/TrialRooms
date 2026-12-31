@@ -1728,6 +1728,43 @@ class RunManagerTest {
   }
 
   @Test
+  void aKeyIsNeverBothRefundedAndStillInThePlayersFile() {
+    PlayerMock a = player("Ann");
+    List<org.bukkit.entity.Player> saved = new ArrayList<>();
+    runs.saver(p -> {
+      verify(keys).take(a, "m.key"); // (the file is written without the key)
+      assertEquals(1, runs.runs().size());
+      saved.add(p);
+    });
+    runs.useGate(a, gates.add(main.getBlockAt(10, 69, 10), "delve"));
+    assertEquals(List.of(a), saved);
+    // the key given back is in the player's file at once
+    runs.saver(saved::add);
+    runs.end(only(), true, null);
+    saved.clear();
+    files.takeRefunds(a.getUniqueId());
+    files.saveActive(UUID.randomUUID(), a.getUniqueId(), "m.key");
+    files.recoverActive();
+    runs.saver(p -> {
+      verify(keys, atLeastOnce()).give(a, "m.key");
+      saved.add(p);
+    });
+    runs.giveRefunds(a);
+    runs.giveRefunds(a);
+    assertEquals(List.of(a), saved, "nothing owed, nothing to save");
+    // no key, no save; one that fails stops nothing
+    saved.clear();
+    runs.startRun(a, "delve", 1);
+    assertTrue(saved.isEmpty());
+    runs.end(only(), false, null);
+    runs.saver(p -> {
+      throw new IllegalStateException("disk full");
+    });
+    runs.useGate(a, gates.add(main.getBlockAt(12, 69, 10), "delve"));
+    assertEquals(1, runs.runs().size());
+  }
+
+  @Test
   void disconnectsDeathsAndCharacterChanges() {
     PlayerMock a = player("Ann");
     PlayerMock b = player("Bo");
