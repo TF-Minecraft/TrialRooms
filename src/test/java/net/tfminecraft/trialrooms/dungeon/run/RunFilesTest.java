@@ -74,6 +74,10 @@ class RunFilesTest {
     assertEquals(List.of(), f.takeRefunds(leader));
     f.addRefund(leader, "a");
     f.addRefund(leader, "b");
+    // a list that can't be cleared pays nothing: it would pay again next time
+    Files.createDirectories(temp.resolve("refunds.yml.tmp"));
+    assertEquals(List.of(), f.takeRefunds(leader));
+    Files.delete(temp.resolve("refunds.yml.tmp"));
     assertEquals(List.of("a", "b"), f.takeRefunds(leader));
   }
 

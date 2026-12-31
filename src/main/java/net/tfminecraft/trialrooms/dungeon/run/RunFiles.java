@@ -85,12 +85,13 @@ public final class RunFiles {
 
     // ---- active runs and refunds ----
 
-    public void saveActive(UUID run, UUID leader, String keyPath) {
+    /** Notes a run and the key it took; false when that could not be written (no crash would refund it). */
+    public boolean saveActive(UUID run, UUID leader, String keyPath) {
         File f = root.resolve("active").resolve(run + ".yml").toFile();
         YamlConfiguration y = new YamlConfiguration();
         y.set("leader", leader.toString());
         y.set("key", keyPath);
-        save(y, f);
+        return save(y, f);
     }
 
     public void clearActive(UUID run) {
@@ -138,14 +139,16 @@ public final class RunFiles {
         save(y, f);
     }
 
-    /** Takes and clears the keys owed to a player. */
+    /** Takes and clears the keys owed to a player; none when that can't be written (they would be paid again). */
     public List<String> takeRefunds(UUID player) {
         File f = root.resolve("refunds.yml").toFile();
         YamlConfiguration y = YamlConfiguration.loadConfiguration(f);
         List<String> keys = y.getStringList(player.toString());
         if (!keys.isEmpty()) {
             y.set(player.toString(), null);
-            save(y, f);
+            if (!save(y, f)) {
+                return List.of();
+            }
         }
         return keys;
     }
@@ -164,14 +167,16 @@ public final class RunFiles {
     }
 
     /** Writes beside the file and renames over it, so a crash mid-write never leaves half a file. */
-    private void save(YamlConfiguration y, File f) {
+    private boolean save(YamlConfiguration y, File f) {
         try {
             Files.createDirectories(f.getParentFile().toPath());
             Path tmp = f.toPath().resolveSibling(f.getName() + ".tmp");
             Files.writeString(tmp, y.saveToString(), StandardCharsets.UTF_8);
             Files.move(tmp, f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            return true;
         } catch (IOException e) {
             log.severe("[dungeons] could not save " + f.getName() + ": " + e.getMessage());
+            return false;
         }
     }
 }

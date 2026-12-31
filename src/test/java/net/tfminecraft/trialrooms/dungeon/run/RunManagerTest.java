@@ -1728,7 +1728,7 @@ class RunManagerTest {
   }
 
   @Test
-  void aKeyIsNeverBothRefundedAndStillInThePlayersFile() {
+  void aKeyIsNeverBothRefundedAndStillInThePlayersFile() throws Exception {
     PlayerMock a = player("Ann");
     List<org.bukkit.entity.Player> saved = new ArrayList<>();
     runs.saver(p -> {
@@ -1749,6 +1749,15 @@ class RunManagerTest {
       verify(keys, atLeastOnce()).give(a, "m.key");
       saved.add(p);
     });
+    String character = chars.activeCharacterId(a);
+    when(chars.activeCharacterId(a)).thenReturn(null);
+    runs.giveRefunds(a);
+    assertTrue(saved.isEmpty(), "choosing a character: it waits");
+    when(chars.activeCharacterId(a)).thenReturn(character);
+    a.disconnect();
+    runs.giveRefunds(a);
+    assertTrue(saved.isEmpty(), "gone again: it waits");
+    a.reconnect();
     runs.giveRefunds(a);
     runs.giveRefunds(a);
     assertEquals(List.of(a), saved, "nothing owed, nothing to save");
@@ -1757,6 +1766,13 @@ class RunManagerTest {
     runs.startRun(a, "delve", 1);
     assertTrue(saved.isEmpty());
     runs.end(only(), false, null);
+    // a run that can't be noted down is never refunded: the player's file keeps the key till it is saved as usual
+    java.nio.file.Files.delete(temp.resolve("active"));
+    java.nio.file.Files.writeString(temp.resolve("active"), "a file where the folder should be");
+    runs.useGate(a, gates.add(main.getBlockAt(14, 69, 10), "delve"));
+    assertTrue(saved.isEmpty());
+    runs.end(only(), false, null);
+    java.nio.file.Files.delete(temp.resolve("active"));
     runs.saver(p -> {
       throw new IllegalStateException("disk full");
     });

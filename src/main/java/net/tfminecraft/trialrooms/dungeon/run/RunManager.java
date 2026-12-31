@@ -758,8 +758,8 @@ public final class RunManager {
             }
             runs.put(run.id(), ar);
             // (every run, keyed or not: a crash pays the finds of the runs it cut off, and only those)
-            files.saveActive(run.id(), leader.getUniqueId(), keyPath);
-            if (!keyPath.isBlank()) {
+            boolean noted = files.saveActive(run.id(), leader.getUniqueId(), keyPath);
+            if (noted && !keyPath.isBlank()) {
                 // a crash refunds the key by that file: the player's own file must no longer hold it
                 safely(leader, "saving after the key was taken", () -> saver.accept(leader));
             }
@@ -1809,6 +1809,9 @@ public final class RunManager {
 
     /** Hands over keys owed from runs a server stop cut off; called once a character is played. */
     public void giveRefunds(Player p) {
+        if (!p.isOnline() || characters.activeCharacterId(p) == null) {
+            return; // (gone again, or choosing a character: what they are given now would be lost)
+        }
         List<String> owed = files.takeRefunds(p.getUniqueId());
         for (String key : owed) {
             keys.give(p, key);
