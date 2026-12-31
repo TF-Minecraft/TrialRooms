@@ -25,8 +25,9 @@ import net.tfminecraft.tlibs.character.estate.Outcome;
  * marks and supplies stay with the dead character.
  *
  * <p>Two files change, so each step can be repeated after a stop: the dead character's locker first
- * notes who inherits, the heir's locker takes the items together with the death it took them from, and
- * only then are they cleared from the dead character's.
+ * notes who inherits, the heir's locker takes the items together with that transfer's id, and only then
+ * are they (and the note) cleared from the dead character's. Items that reach a dead character later,
+ * from an estate that took longer, are a transfer of their own.
  */
 public final class LockerEstate implements EstateParticipant {
 
@@ -93,7 +94,7 @@ public final class LockerEstate implements EstateParticipant {
         }
         if (!dead.bequest().startsWith(death + " ")) {
             String before = dead.bequest();
-            dead.bequest(death + " " + recipient.ownerId() + " " + recipient.characterId());
+            dead.bequest(death + " " + UUID.randomUUID() + " " + recipient.ownerId() + " " + recipient.characterId());
             if (!lockers.saveOf(owner, character, dead)) {
                 dead.bequest(before);
                 return Outcome.retry("Could not save the dead character's dungeon locker");
@@ -101,29 +102,29 @@ public final class LockerEstate implements EstateParticipant {
         }
         // (whoever was noted first inherits, even if the decision changed after a stop halfway)
         String[] to = dead.bequest().split(" ");
-        UUID heirOwner = UUID.fromString(to[1]);
-        Locker heir = lockers.lockerOf(heirOwner, to[2]);
+        String transfer = to[1];
+        UUID heirOwner = UUID.fromString(to[2]);
+        Locker heir = lockers.lockerOf(heirOwner, to[3]);
         if (heir.fromBackup) {
             return Outcome.blocked("The dungeon locker of the heir was read from its backup");
         }
-        if (heir.inherited().add(death)) {
+        if (heir.inherited().add(transfer)) {
             List<byte[]> before = List.copyOf(heir.owed());
             own.forEach(heir::owe);
-            if (!lockers.saveOf(heirOwner, to[2], heir)) {
+            if (!lockers.saveOf(heirOwner, to[3], heir)) {
                 heir.clearOwed();
                 before.forEach(heir::owe);
-                heir.inherited().remove(death);
+                heir.inherited().remove(transfer);
                 return Outcome.retry("Could not save the heir's dungeon locker");
             }
         }
-        Locker cleared = lockers.lockerOf(owner, character);
-        cleared.takeOff();
-        cleared.clearOwed();
-        if (!lockers.saveOf(owner, character, cleared)) {
+        Runnable undo = dead.clearOwn();
+        if (!lockers.saveOf(owner, character, dead)) {
+            undo.run(); // (it may be the one in memory: empty there, it would look handed over)
             return Outcome.retry("Could not clear the dead character's dungeon locker");
         }
         log.info("[dungeons] " + own.size() + " own item(s) from the locker of " + owner + "/" + character
-                + " went to " + heirOwner + "/" + to[2] + " (estate " + death + ")");
+                + " went to " + heirOwner + "/" + to[3] + " (estate " + death + ")");
         return Outcome.done(Map.of("items", own.size()), List.of("locker:" + owner + "/" + character));
     }
 

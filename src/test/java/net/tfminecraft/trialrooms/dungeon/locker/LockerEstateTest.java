@@ -165,6 +165,7 @@ class LockerEstateTest {
   @Test
   void clearingThatFailsIsTriedAgain() throws Exception {
     leavesInALoadout();
+    playing = dead.characterId().toString(); // (still online: the locker in memory must not look handed over)
     LockerStore failing = new LockerStore(temp, Logger.getLogger("estate-test")) {
       int writes;
 
@@ -176,9 +177,42 @@ class LockerEstateTest {
     store = failing;
     lockers = service();
     estate = estate();
+    Locker open = lockers.locker(ann);
     assertInstanceOf(Outcome.Retry.class, estate.settle(toHeir()));
-    assertInstanceOf(Outcome.Done.class, estate.settle(toHeir()));
+    assertEquals(2, open.own().size());
+    assertEquals(0, open.worn());
+    assertEquals(Map.of("items", 2), assertInstanceOf(Outcome.Done.class, estate.settle(toHeir())).counts());
     assertEquals(2, of(heir).owed().size());
+    assertTrue(of(dead).own().isEmpty());
+  }
+
+  @Test
+  void whatCouldNotBeSavedYetIsHandedOverFromMemory() throws Exception {
+    leavesInALoadout();
+    playing = dead.characterId().toString();
+    Locker l = lockers.locker(ann);
+    lockers.owe(l, new ItemStack(Material.APPLE));
+    Path deadFile = store.file(dead.ownerId(), playing);
+    Path tmp = deadFile.resolveSibling(deadFile.getFileName() + ".tmp");
+    Files.createDirectories(tmp);
+    assertFalse(lockers.saveLocker(ann, l));
+    playing = UUID.randomUUID().toString(); // (the player goes on as another character)
+    assertNotNull(lockers.locker(ann));
+    Files.delete(tmp);
+    assertEquals(Map.of("items", 3), assertInstanceOf(Outcome.Done.class, estate.settle(toHeir())).counts());
+    assertEquals(3, of(heir).owed().size());
+    assertTrue(of(dead).own().isEmpty());
+  }
+
+  @Test
+  void itemsThatReachADeadHeirLateGoOnToTheirHeir() throws Exception {
+    leavesInALoadout();
+    assertInstanceOf(Outcome.Done.class, estate.settle(toHeir()));
+    Locker late = of(dead); // (an older estate credits the dead character only now)
+    late.owe(codec.encode(new ItemStack(Material.APPLE)));
+    store.write(dead.ownerId(), dead.characterId().toString(), late);
+    assertEquals(Map.of("items", 1), assertInstanceOf(Outcome.Done.class, estate.settle(toHeir())).counts());
+    assertEquals(3, of(heir).owed().size());
     assertTrue(of(dead).own().isEmpty());
   }
 
