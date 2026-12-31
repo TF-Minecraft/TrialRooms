@@ -19,8 +19,8 @@
         <tlibs.version>2.9.1</tlibs.version>
         <rpcharacters.version>2.53.3</rpcharacters.version>
         <advancedcrafting.version>2.13.0</advancedcrafting.version>
-        <gunsandgadgets.version>2.7.0</gunsandgadgets.version>
-        <magic.version>0.18.0</magic.version>
+        <gunsandgadgets.version>2.9.0</gunsandgadgets.version>
+        <magic.version>0.22.0</magic.version>
     </properties>
 
     <dependencies>
