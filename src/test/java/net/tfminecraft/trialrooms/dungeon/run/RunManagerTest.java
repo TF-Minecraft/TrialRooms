@@ -913,6 +913,17 @@ class RunManagerTest {
     win(a, 900_000);
     assertTrue(nextMatching(a, "Par was 10:00."));
     assertEquals(List.of("Ann true", "Ann false"), vaults);
+    // a way out that can't be shown costs a won run nothing
+    runs.wayOutLook(() -> { throw new NoClassDefFoundError("no item plugin"); });
+    runs.useGate(a, gates.add(main.getBlockAt(14, 69, 10), "delve"));
+    win(a, 300_000);
+    runs.wayOutLook(() -> look);
+    doThrow(new IllegalArgumentException("no entity")).when(dungeon).spawn(any(Location.class),
+        eq(org.bukkit.entity.ItemDisplay.class),
+        org.mockito.ArgumentMatchers.<java.util.function.Consumer<? super org.bukkit.entity.ItemDisplay>>any());
+    runs.useGate(a, gates.add(main.getBlockAt(16, 69, 10), "delve"));
+    win(a, 300_000);
+    assertEquals(List.of("Ann true", "Ann false", "Ann true", "Ann true"), vaults);
   }
 
   @Test

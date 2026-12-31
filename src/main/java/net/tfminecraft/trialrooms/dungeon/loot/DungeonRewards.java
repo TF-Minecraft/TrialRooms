@@ -304,7 +304,8 @@ public final class DungeonRewards implements RunRewards, LockerExtras {
             return null;
         }
         int value = value(found) + (int) Math.round(marks * r.values().mark());
-        String label = found == null ? marks + " dungeon marks" : name(found) + (marks > 0 ? " and " + marks + " marks" : "");
+        String label = found == null ? Texts.word("finds.label-marks", "marks", marks)
+                : marks > 0 ? Texts.word("finds.label-item", "item", name(found), "marks", marks) : name(found);
         return new Find(moment, 0, label, value, marks, rolls, found == null ? List.of() : List.of(lockers.encode(found)),
                 List.of(), true);
     }
@@ -324,7 +325,7 @@ public final class DungeonRewards implements RunRewards, LockerExtras {
         RewardRules r = rules.get();
         // (a room's spoils are worth at least 1: a short room's handful is still something)
         int value = r == null ? 0 : Math.max(1, (int) Math.round(hours * r.values().spoils()));
-        return new Find(null, hours, "Spoils: " + String.join(", ", got), value, 0, false, List.of(), items, true);
+        return new Find(null, hours, Texts.word("finds.label-spoils", "spoils", String.join(", ", got)), value, 0, false, List.of(), items, true);
     }
 
     /**

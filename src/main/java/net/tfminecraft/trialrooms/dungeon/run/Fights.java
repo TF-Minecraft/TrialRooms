@@ -432,7 +432,17 @@ final class Fights {
     /** Brings a fight's next few enemies now, and the rest from the next tick on. */
     private void bring(Encounter enc) {
         for (int i = 0; i < PER_TICK && !enc.coming.isEmpty(); i++) {
-            enc.coming.poll().bring().run();
+            Coming next = enc.coming.poll();
+            int before = enc.alive.size();
+            try {
+                next.bring().run();
+            } catch (RuntimeException | LinkageError e) {
+                // (one that breaks must not keep the others away: the room could never be cleared)
+                plugin.getLogger().log(java.util.logging.Level.WARNING, "[dungeons] an enemy could not appear", e);
+                if (next.wave() != OWN_WAVE && enc.alive.size() == before) {
+                    enc.waveSize--;
+                }
+            }
         }
         if (!enc.coming.isEmpty() && arrivalTask == null) {
             arrivalTask = plugin.getServer().getScheduler().runTaskTimer(plugin, this::arrive, 1L, 1L);

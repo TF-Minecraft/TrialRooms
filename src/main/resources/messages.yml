@@ -204,6 +204,10 @@ supplies:
 
 # Finds carried, banked and brought home.
 finds:
+  # What a find is called (plain words, no colours).
+  label-marks: "{marks} dungeon marks"
+  label-item: "{item} and {marks} marks"
+  label-spoils: "Spoils: {spoils}"
   none-waiting: "Nothing is waiting for you."
   wait-outside: "What waits for you comes once you are out of the dungeon."
   none-held: "You hold no finds: only runs that bank finds keep them until they come home."

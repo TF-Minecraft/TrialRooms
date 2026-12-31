@@ -1889,38 +1889,42 @@ public final class RunManager {
 
     private void showExit(ActiveRun ar, int room) {
         int[] b = exitBlock(ar, room);
-        ItemStack look = wayOutLook.get();
         // its model stands in a barrier (so it can be clicked); without the model, a glowing block
-        world().getBlockAt(b[0], b[1], b[2]).setType(look == null ? Material.CRYING_OBSIDIAN : Material.BARRIER, false);
-        if (look != null) {
-            wayOutModel(ar, b[0], b[1], b[2], look);
-        }
+        boolean model = wayOutModel(ar, b[0], b[1], b[2]);
+        world().getBlockAt(b[0], b[1], b[2]).setType(model ? Material.BARRIER : Material.CRYING_OBSIDIAN, false);
         tip(ar, Texts.info("room.way-out"),
                 Texts.info("room.way-out-short"));
     }
 
     /**
      * A way out's model standing on a block's floor. Its model is made standing (base at the bottom),
-     * so it is shown as it is, with no item frame turn (which laid it on its side).
+     * so it is shown as it is, with no item frame turn (which laid it on its side). False when there
+     * is no model to show: it is only a look, so a fault in it never stops a won run's rewards.
      */
-    private void wayOutModel(ActiveRun ar, int x, int y, int z, ItemStack look) {
-        ar.extras.add(world().spawn(new Location(world(), x + 0.5, y + 0.5, z + 0.5), org.bukkit.entity.ItemDisplay.class, d -> {
-            d.setItemStack(look);
-            d.setItemDisplayTransform(org.bukkit.entity.ItemDisplay.ItemDisplayTransform.NONE);
-            d.setBrightness(new org.bukkit.entity.Display.Brightness(15, 15));
-            d.setPersistent(false);
-        }));
+    private boolean wayOutModel(ActiveRun ar, int x, int y, int z) {
+        try {
+            ItemStack look = wayOutLook.get();
+            if (look == null) {
+                return false;
+            }
+            ar.extras.add(world().spawn(new Location(world(), x + 0.5, y + 0.5, z + 0.5), org.bukkit.entity.ItemDisplay.class, d -> {
+                d.setItemStack(look);
+                d.setItemDisplayTransform(org.bukkit.entity.ItemDisplay.ItemDisplayTransform.NONE);
+                d.setBrightness(new org.bukkit.entity.Display.Brightness(15, 15));
+                d.setPersistent(false);
+            }));
+            return true;
+        } catch (RuntimeException | LinkageError e) {
+            plugin.getLogger().log(java.util.logging.Level.WARNING, "[dungeons] a way out could not be shown", e);
+            return false;
+        }
     }
 
     /** The vault's ways out, shown once the boss falls: step into one (or right-click by it) to leave. */
     private void showVaultExits(ActiveRun ar) {
-        ItemStack look = wayOutLook.get();
-        if (look == null) {
-            return;
-        }
         for (int room = 0; room < ar.run.layout().rooms().size(); room++) {
             for (double[] e : ar.geo.markers(room, "exit")) {
-                wayOutModel(ar, (int) Math.floor(e[0]), (int) Math.floor(e[1]), (int) Math.floor(e[2]), look);
+                wayOutModel(ar, (int) Math.floor(e[0]), (int) Math.floor(e[1]), (int) Math.floor(e[2]));
             }
         }
     }

@@ -1152,6 +1152,36 @@ class FightsTest {
   }
 
   @Test
+  void anEnemyThatBreaksDoesNotKeepTheOthersAway() {
+    useKit(fightKit(tuning(24, 0), warden()));
+    var spawns = new java.util.concurrent.atomic.AtomicInteger();
+    doAnswer(i -> {
+      if (spawns.getAndIncrement() % 2 == 0) {
+        throw new IllegalStateException("broken mob");
+      }
+      return mob(i.getArgument(1), i.getArgument(0));
+    }).when(mobs).spawn(anyString(), any(), anyInt());
+    PlayerMock a = player("Ann");
+    Fights.Encounter enc = arriving(a, room(RoomType.COMBAT));
+    int size = enc.plan.waves().getFirst().size();
+    assertFalse(enc.coming.isEmpty());
+    server.getScheduler().performTicks(size);
+    assertTrue(enc.coming.isEmpty(), "every one had its turn");
+    assertEquals(size / 2, enc.alive.size());
+    assertEquals(size / 2, enc.waveSize, "the broken ones are not counted");
+    // one of no wave, and one that breaks after it stands, leave the count alone
+    enc.coming.add(new Fights.Coming(Fights.OWN_WAVE, () -> { throw new NoClassDefFoundError("gone"); }));
+    Entity late = mob(at(middle(room(RoomType.COMBAT))), "Late");
+    enc.coming.add(new Fights.Coming(0, () -> {
+      enc.alive.add(late);
+      throw new IllegalStateException("no name");
+    }));
+    runs.fights().arrive();
+    assertEquals(size / 2, enc.waveSize);
+    assertTrue(enc.alive.contains(late));
+  }
+
+  @Test
   void enemiesStillToComeStayAwayOnceTheirFightIsOver() {
     // one that can't appear isn't counted in its wave
     useKit(fightKit(tuning(24, 0), warden()));
