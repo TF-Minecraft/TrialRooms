@@ -409,6 +409,15 @@ class MmoLootForgeTest {
     assertTrue(MmoLootForge.durability("durability"));
     assertFalse(MmoLootForge.durability("armor"));
     assertEquals("§x§1§2§a§b§c§d", MmoLootForge.colour("#12abcd"));
+    Player p = mock(Player.class);
+    PlayerData pd = mock(PlayerData.class, RETURNS_DEEP_STUBS);
+    when(pd.getRPG().getLevel()).thenReturn(4);
+    when(pd.getRPG().getClassName()).thenReturn("§x§a§a§a§3§f§4§lBattlemage");
+    try (MockedStatic<PlayerData> data = mockStatic(PlayerData.class)) {
+      data.when(() -> PlayerData.get(p)).thenReturn(pd);
+      assertEquals(4, MmoLootForge.playerLevel(p));
+      assertEquals("Battlemage", MmoLootForge.className(p));
+    }
   }
 
   static void set(Object target, String field, Object value) throws Exception {

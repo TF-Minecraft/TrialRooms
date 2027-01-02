@@ -84,6 +84,7 @@ class-damage:
   Warrior: [physical_damage]
   Guardian: [physical_damage]
   Spellblade: [physical_damage, magic_damage]
+  Paladin: [physical_damage, magic_damage]
   Templar: [physical_damage, magic_damage]
   Warden: [physical_damage, magic_damage]
   Cleric: [physical_damage, magic_damage]

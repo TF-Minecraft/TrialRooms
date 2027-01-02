@@ -37,8 +37,8 @@ public record RewardRules(Map<Moment, Double> chances, double gemChance, double 
         public static final Reforge DEFAULT = new Reforge(4, 0.25);
 
         public Reforge {
-            if (count < 0 || !(upgradeChance >= 0 && upgradeChance <= 1)) {
-                throw new IllegalArgumentException("rewards reforge: count >= 0 and upgrade-chance from 0 to 1");
+            if ((count != 0 && (count < 2 || count > 4)) || !(upgradeChance >= 0 && upgradeChance <= 1)) {
+                throw new IllegalArgumentException("rewards reforge: count must be 0 (off) or 2-4, upgrade-chance 0 to 1");
             }
         }
 

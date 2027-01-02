@@ -265,10 +265,17 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
     }
 
     private void openReforge() {
+        selected = null;
+        trading = null;
         reforging = true;
         reforgePickingTarget = false;
         reforgePage = 0;
         reforgePicks.clear();
+    }
+
+    private void pruneReforgePicks(Locker l) {
+        reforgePicks.removeIf(id -> l.item(id) == null || l.wornSlots().containsValue(id)
+                || extras.reforgeTag(service.show(l, id)) == null);
     }
 
     private void renderReforge(Locker l) {
@@ -278,7 +285,7 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
             render();
             return;
         }
-        reforgePicks.removeIf(id -> l.item(id) == null || l.wornSlots().containsValue(id));
+        pruneReforgePicks(l);
         if (reforgePickingTarget && reforgePicks.size() != info.count()) {
             reforgePickingTarget = false;
         }
@@ -327,7 +334,7 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
     }
 
     private void renderReforgeTarget(Locker l, LockerExtras.ReforgeInfo info) {
-        offers = extras.offers(player);
+        offers = extras.reforgeTargets(player);
         inventory.setItem(BACK, button(new ItemStack(Material.ARROW), false, "menu.reforge.back"));
         int minTier = Integer.MAX_VALUE;
         String rarityName = "";
@@ -352,6 +359,7 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
             reforging = false;
             return;
         }
+        pruneReforgePicks(l);
         if (reforgePickingTarget) {
             if (slot == BACK) {
                 reforgePickingTarget = false;

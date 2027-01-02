@@ -103,6 +103,27 @@ public final class Locker {
         return true;
     }
 
+    /**
+     * Removes the given item ids from the locker and all saved loadouts, returning a rollback
+     * action that restores both {@link #items} (in original stash order) and {@link #loadouts}.
+     */
+    public Runnable removeAll(java.util.Collection<String> ids) {
+        Map<String, byte[]> savedItems = new LinkedHashMap<>(items);
+        List<Map<Integer, String>> savedLoadouts = new ArrayList<>(LOADOUTS);
+        for (Map<Integer, String> l : loadouts) {
+            savedLoadouts.add(new LinkedHashMap<>(l));
+        }
+        ids.forEach(this::remove);
+        return () -> {
+            items.clear();
+            items.putAll(savedItems);
+            for (int i = 0; i < LOADOUTS; i++) {
+                loadouts.get(i).clear();
+                loadouts.get(i).putAll(savedLoadouts.get(i));
+            }
+        };
+    }
+
     // ---- loadouts
 
     /** A loadout's slots: inventory slot to item id. */
@@ -425,8 +446,8 @@ public final class Locker {
         displaced.putAll(own);
     }
 
-    /** Restores one saved loadout slot as it was, without the checks (for the store and rollbacks). */
-    public void restoreSlot(int loadout, int slot, String id) {
+    /** Restores one saved loadout slot as it was, without the checks (for the store). */
+    void restoreSlot(int loadout, int slot, String id) {
         loadouts.get(loadout).put(slot, id);
     }
 }

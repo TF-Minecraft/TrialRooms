@@ -12,6 +12,10 @@ gate:
   no-character: "You need an active character to do that."
   not-leader: "Only your party leader can open the gate."
   party-size: "This dungeon takes <val>{min}</val> to <val>{max}</val> players; <val>{here}</val> of your party are here."
+  low-level: "You must be at least level <val>{level}</val> to enter a dungeon."
+  member-low-level: "<val>{player}</val> must be at least level <val>{level}</val> to enter a dungeon."
+  no-subclass: "You must choose a subclass before entering a dungeon."
+  member-no-subclass: "<val>{player}</val> must choose a subclass before entering a dungeon."
   no-key: "The gate needs a key in your hand."
   broken: "The gate will not open. <text>Tell staff: {problem}"
   opening: "The gate is opening..."
@@ -520,6 +524,8 @@ menu:
       Reforge these <val>{count}</val> pieces into
       an item of your choice.
       <val>{chance}%</val> chance to upgrade rarity.
+      <warning>Destroys picked items (and socketed Delvestones)
+      <warning>and clears their saved loadout slots.
 
       <hint>Click to pick your target item
     confirm-gem: |-
@@ -538,6 +544,8 @@ menu:
       Reforging <val>{count}</val> <val>{rarity}</val> pieces
       Output tier: <val>{tier}</val>
       Upgrade chance: <val>{chance}%</val>
+      <warning>Destroys picked items (and socketed Delvestones)
+      <warning>and clears their saved loadout slots.
     target: |-
       <accent>{item}</accent>
       <hint>Click to reforge into this item

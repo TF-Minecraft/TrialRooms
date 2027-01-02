@@ -486,6 +486,7 @@ class LockerMenuTest {
   @Test
   void reforgeMenuFlowSupportsGearTargetPickerGemsValidationAndPagination() {
     boolean[] enabled = {true};
+    boolean[] tagValid = {true};
     boolean[] succeed = {true};
     java.util.List<String> lastTarget = new java.util.ArrayList<>();
     LockerExtras extras = new LockerExtras() {
@@ -506,6 +507,7 @@ class LockerMenuTest {
         return enabled[0] ? new ReforgeInfo(4, 0.25) : null;
       }
       @Override public ReforgeTag reforgeTag(ItemStack item) {
+        if (!tagValid[0]) return null;
         if (item.getType() == Material.DIAMOND_HELMET) return new ReforgeTag(false, "rare", "Rare", 2);
         if (item.getType() == Material.IRON_HELMET) return new ReforgeTag(false, "epic", "Epic", 2);
         if (item.getType() == Material.EMERALD) return new ReforgeTag(true, "rare", "Rare", 1);
@@ -535,6 +537,9 @@ class LockerMenuTest {
 
     LockerMenu m = new LockerMenu(lockers, ann, p -> true, extras);
     m.open();
+    // Select an item on main locker screen first, then open Reforge -> selected must be cleared
+    m.click(LockerMenu.STASH + 0);
+    assertEquals(g1, m.selected());
     // Open via Shop screen button (slot 8)
     m.click(LockerMenu.SHOP, false);
     assertTrue(m.shopping());
@@ -542,6 +547,7 @@ class LockerMenuTest {
     m.click(LockerMenu.SHOP_REFORGE, false);
     assertFalse(m.shopping());
     assertTrue(m.reforging());
+    assertNull(m.selected(), "openReforge clears stale selected item");
 
     // Pagination forward & back
     assertNotNull(m.getInventory().getItem(LockerMenu.REFORGE_NEXT));
@@ -639,13 +645,17 @@ class LockerMenuTest {
     m.render();
     assertFalse(m.reforgePickingTarget());
     assertEquals(3, m.reforgePicks().size());
-    // Also prune a picked item that became worn
+    // Also prune a picked item that became worn or lost its reforgeTag after reload
     String remainingPick = m.reforgePicks().getFirst();
     l.assign(0, 39, remainingPick);
     l.wear(0, Map.of(), 1);
     m.render();
     assertEquals(2, m.reforgePicks().size());
     l.takeOff();
+    tagValid[0] = false;
+    m.render();
+    assertTrue(m.reforgePicks().isEmpty(), "reload-invalidated picks pruned cleanly");
+    tagValid[0] = true;
 
     // If reforge is disabled mid-session, renderReforge and reforgeClick exit cleanly
     enabled[0] = false;

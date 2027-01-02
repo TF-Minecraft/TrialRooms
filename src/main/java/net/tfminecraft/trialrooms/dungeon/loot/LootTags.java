@@ -1,7 +1,6 @@
 package net.tfminecraft.trialrooms.dungeon.loot;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -14,13 +13,11 @@ import org.bukkit.persistence.PersistentDataType;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
-import net.tfminecraft.trialrooms.dungeon.gear.GearSet;
-import net.tfminecraft.trialrooms.dungeon.gear.GearTags;
 import net.tfminecraft.trialrooms.dungeon.loot.LootKit.Rarity;
 
 /**
- * Rarity and tier metadata stored on dungeon items and gems via PDC, with a fallback reader for
- * legacy pre-v0.4.2 items (lore line and {@link GearTags}).
+ * Rarity and tier metadata stored on dungeon items and gems via PDC, with a lore-line fallback for
+ * legacy pre-v0.4.2 items.
  */
 public final class LootTags {
 
@@ -55,22 +52,9 @@ public final class LootTags {
         item.setItemMeta(meta);
     }
 
-    /** Copies rarity and tier PDC tags from one item to another when present (e.g. after socketing). */
-    public static void copy(ItemStack from, ItemStack to) {
-        if (from == null || to == null || !from.hasItemMeta()) {
-            return;
-        }
-        PersistentDataContainer pdc = from.getItemMeta().getPersistentDataContainer();
-        String rarity = pdc.get(RARITY, PersistentDataType.STRING);
-        Integer tier = pdc.get(TIER, PersistentDataType.INTEGER);
-        if (rarity != null && tier != null) {
-            write(to, rarity, tier);
-        }
-    }
-
     /**
      * Reads rarity id and tier from PDC first, then falls back to the standard lore line
-     * ({@code "<Rarity> dungeon item|gem, tier <N>"}) and {@link GearTags} for pre-v0.4.2 items.
+     * ({@code "<Rarity> dungeon item|gem, tier <N>"}) for pre-v0.4.2 items.
      */
     public static Info read(ItemStack item, LootKit kit) {
         if (item == null || kit == null || !item.hasItemMeta()) {
@@ -86,11 +70,7 @@ public final class LootTags {
                 return new Info(r.id(), tier);
             }
         }
-        Info fromLore = readLore(meta.lore(), kit);
-        if (fromLore != null) {
-            return fromLore;
-        }
-        return readGearTags(item, kit);
+        return readLore(meta.lore(), kit);
     }
 
     private static Info readLore(List<Component> lore, LootKit kit) {
@@ -109,29 +89,6 @@ public final class LootTags {
             }
         }
         return null;
-    }
-
-    private static Info readGearTags(ItemStack item, LootKit kit) {
-        GearTags.Piece piece = GearTags.read(item);
-        if (piece == null) {
-            return null;
-        }
-        GearSet set = kit.sets().get(piece.set());
-        if (set == null) {
-            return null;
-        }
-        Rarity r = kit.rarity(set.rarity());
-        double targetPower = piece.power() / r.power();
-        int bestTier = 1;
-        double bestDiff = Double.MAX_VALUE;
-        for (Map.Entry<Integer, LootKit.Tier> e : kit.tiers().entrySet()) {
-            double diff = Math.abs(e.getValue().power() - targetPower);
-            if (diff < bestDiff) {
-                bestDiff = diff;
-                bestTier = e.getKey();
-            }
-        }
-        return new Info(r.id(), bestTier);
     }
 
     private static Rarity findRarity(LootKit kit, String label) {

@@ -253,8 +253,13 @@ public record LootKit(Map<String, String> standard, List<Rarity> rarities, Map<I
         Map<String, Set<String>> out = new LinkedHashMap<>();
         if (s != null) {
             for (String cls : s.getKeys(false)) {
-                out.put(cls.trim().toLowerCase(Locale.ROOT),
-                        Set.copyOf(s.getStringList(cls).stream().map(v -> v.toLowerCase(Locale.ROOT)).toList()));
+                List<String> stats = s.getStringList(cls).stream().map(v -> v.toLowerCase(Locale.ROOT)).toList();
+                for (String stat : stats) {
+                    if (!GearSet.DAMAGE.contains(stat)) {
+                        throw new IllegalArgumentException("class-damage " + cls + ": unknown damage stat " + stat);
+                    }
+                }
+                out.put(cls.trim().toLowerCase(Locale.ROOT), Set.copyOf(stats));
             }
         }
         return out;
@@ -264,7 +269,7 @@ public record LootKit(Map<String, String> standard, List<Rarity> rarities, Map<I
         if (s == null) {
             return DEFAULT_SLOT_WEIGHTS;
         }
-        Map<Slot, Integer> out = new EnumMap<>(Slot.class);
+        Map<Slot, Integer> out = new EnumMap<>(DEFAULT_SLOT_WEIGHTS);
         for (String key : s.getKeys(false)) {
             out.put(Slot.valueOf(key.toUpperCase(Locale.ROOT)), s.getInt(key));
         }

@@ -190,9 +190,27 @@ class DungeonLootFixesTest {
 
     YamlConfiguration zeros = RewardsTest.shippedYaml();
     zeros.set("slot-weights", null);
-    zeros.set("slot-weights.helmet", 0);
+    for (LootKit.Slot s : LootKit.Slot.values()) {
+      zeros.set("slot-weights." + s.name().toLowerCase(), 0);
+    }
     problems.clear();
     assertNull(LootKit.load(zeros, problems));
+
+    // Partial slot-weights keeps defaults for omitted slots; invalid class-damage stat rejected
+    YamlConfiguration partial = RewardsTest.shippedYaml();
+    partial.set("slot-weights", null);
+    partial.set("slot-weights.weapon", 30);
+    problems.clear();
+    LootKit partialKit = LootKit.load(partial, problems);
+    assertNotNull(partialKit);
+    assertEquals(30, partialKit.slotWeight(LootKit.Slot.WEAPON));
+    assertEquals(10, partialKit.slotWeight(LootKit.Slot.HELMET));
+
+    YamlConfiguration badCd = RewardsTest.shippedYaml();
+    badCd.set("class-damage.Mage", List.of("max_health"));
+    problems.clear();
+    assertNull(LootKit.load(badCd, problems));
+    assertTrue(problems.getFirst().contains("unknown damage stat"));
 
     // Omitted slot-weights and class-damage fall back cleanly
     YamlConfiguration legacy = RewardsTest.shippedYaml();
@@ -221,26 +239,15 @@ class DungeonLootFixesTest {
     assertNull(LootTags.read(new ItemStack(Material.IRON_SWORD), kit));
     assertNull(LootTags.read(new ItemStack(Material.AIR), kit));
 
-    // PDC round-trip + copy
+    // PDC round-trip
     ItemStack tagged = new ItemStack(Material.IRON_SWORD);
     LootTags.write(tagged, "epic", 3);
     assertEquals(new LootTags.Info("epic", 3), LootTags.read(tagged, kit));
 
-    ItemStack copyTarget = new ItemStack(Material.IRON_SWORD);
-    LootTags.copy(null, copyTarget);
-    LootTags.copy(tagged, null);
-    LootTags.copy(new ItemStack(Material.STONE), copyTarget);
-    assertNull(LootTags.read(copyTarget, kit));
-    LootTags.copy(tagged, copyTarget);
-    assertEquals(new LootTags.Info("epic", 3), LootTags.read(copyTarget, kit));
-
-    // Copy when only rarity (no tier) is on source does nothing
+    // Partial PDC (only rarity, no tier) falls through
     ItemStack half = new ItemStack(Material.IRON_SWORD);
     half.editMeta(m -> m.getPersistentDataContainer().set(LootTags.RARITY, org.bukkit.persistence.PersistentDataType.STRING, "rare"));
-    ItemStack halfDest = new ItemStack(Material.IRON_SWORD);
-    LootTags.copy(half, halfDest);
     assertNull(LootTags.read(half, kit));
-    assertNull(LootTags.read(halfDest, kit));
 
     // Match rarity by display name when id != name
     LootKit customNameKit = new LootKit(kit.standard(),
@@ -251,7 +258,7 @@ class DungeonLootFixesTest {
     byName.editMeta(m -> m.lore(List.of(Component.text("Unusual dungeon item, tier 2"))));
     assertEquals(new LootTags.Info("t1", 2), LootTags.read(byName, customNameKit));
 
-    // Unknown PDC rarity or tier < 1 falls through to lore/GearTags
+    // Unknown PDC rarity or tier < 1 falls through to lore
     ItemStack badPdc = new ItemStack(Material.IRON_SWORD);
     badPdc.editMeta(m -> {
       m.getPersistentDataContainer().set(LootTags.RARITY, org.bukkit.persistence.PersistentDataType.STRING, "mythic");
@@ -280,15 +287,10 @@ class DungeonLootFixesTest {
         Component.text("Rare dungeon item, tier 0"))));
     assertNull(LootTags.read(badLore, kit));
 
-    // Legacy GearTags fallback (no PDC, no lore)
-    ItemStack legacySetItem = new ItemStack(Material.IRON_CHESTPLATE);
-    double powerT3Rare = kit.tier(3).power() * kit.rarity("rare").power();
-    GearTags.write(legacySetItem, new GearTags.Piece("warden", GearSet.Kind.ARMOUR, powerT3Rare));
-    assertEquals(new LootTags.Info("rare", 3), LootTags.read(legacySetItem, kit));
-
-    ItemStack unknownSetItem = new ItemStack(Material.IRON_CHESTPLATE);
-    GearTags.write(unknownSetItem, new GearTags.Piece("nonexistent", GearSet.Kind.ARMOUR, 1.0));
-    assertNull(LootTags.read(unknownSetItem, kit));
+    // Items with only GearTags (no PDC, no lore) are not guessed to avoid gun mismatch
+    ItemStack onlyGearTag = new ItemStack(Material.IRON_CHESTPLATE);
+    GearTags.write(onlyGearTag, new GearTags.Piece("warden", GearSet.Kind.ARMOUR, 1.5));
+    assertNull(LootTags.read(onlyGearTag, kit));
   }
 
   @Test
@@ -300,6 +302,8 @@ class DungeonLootFixesTest {
     assertEquals(RewardRules.Reforge.DEFAULT, new RewardRules(Map.of(), 0, 0, 4, 120, Map.of(), Map.of(), 1, "t", "jewellery",
         0, 0, RewardRules.Values.NONE).reforge());
     assertThrows(IllegalArgumentException.class, () -> new RewardRules.Reforge(-1, 0.25));
+    assertThrows(IllegalArgumentException.class, () -> new RewardRules.Reforge(1, 0.25));
+    assertThrows(IllegalArgumentException.class, () -> new RewardRules.Reforge(5, 0.25));
     assertThrows(IllegalArgumentException.class, () -> new RewardRules.Reforge(4, -0.1));
     assertThrows(IllegalArgumentException.class, () -> new RewardRules.Reforge(4, 1.5));
     assertFalse(new RewardRules.Reforge(0, 0).enabled());
@@ -319,6 +323,7 @@ class DungeonLootFixesTest {
     };
     assertNull(bare.reforgeInfo());
     assertNull(bare.reforgeTag(new ItemStack(Material.IRON_SWORD)));
+    assertEquals(List.of(), bare.reforgeTargets(mock(Player.class)));
     assertFalse(bare.reforge(mock(Player.class), List.of(), null).ok());
 
     // Setup DungeonRewards with real ItemStacks in locker
@@ -385,25 +390,38 @@ class DungeonLootFixesTest {
     assertTrue(Said.plain(rewards.reforge(ann, List.of("g1", "g2", "g3", "g4"), "sword").message()).contains("worn loadout"));
     locker.takeOff();
 
-    // Unusable target rejected
+    // Unusable target rejected + reforgeTargets independent of shop prices
     when(loot.usable(ann)).thenReturn(List.of(kit.base("sword")));
+    assertEquals(1, rewards.reforgeTargets(ann).size());
     assertTrue(Said.plain(rewards.reforge(ann, List.of("g1", "g2", "g3", "g4"), null).message()).contains("cannot use"));
     assertTrue(Said.plain(rewards.reforge(ann, List.of("g1", "g2", "g3", "g4"), "staff").message()).contains("cannot use"));
+
+    // Socket migrates legacy lore-only item to PDC rarity/tier
+    ItemStack legacyHost = new ItemStack(Material.IRON_SWORD);
+    legacyHost.editMeta(m -> m.lore(List.of(Component.text("Epic dungeon item, tier 3"))));
+    ItemStack socketed = new ItemStack(Material.IRON_SWORD);
+    locker.put("legHost", new byte[] {55});
+    items.put("legHost", legacyHost);
+    when(loot.socket(ann, legacyHost, gem1)).thenReturn(new LootForge.Socketed(LootForge.Socketing.DONE, socketed));
+    assertEquals("The gem is socketed.", Said.plain(rewards.socket(ann, "m1", "legHost")));
+    assertEquals(new LootTags.Info("epic", 3), LootTags.read(socketed, kit));
+    locker.remove("legHost");
+    locker.put("m1", new byte[] {(byte) "m1".hashCode()});
 
     // Roll failure
     when(loot.roll(eq(ann), eq(1), eq(0.0), eq("epic"), eq("sword"), any())).thenReturn(new DungeonLoot.Rolled(null, "no template"));
     assertEquals("no template", Said.plain(rewards.reforge(ann, List.of("g1", "g2", "g3", "g4"), "sword").message()));
 
-    // Rollback on save failure restores all 4 items AND saved loadout slot!
+    // Rollback on save failure restores all 4 items in original order AND saved loadout slots!
+    List<String> orderBefore = new ArrayList<>(locker.items().keySet());
     ItemStack forged = namedItem(Material.IRON_SWORD, "epic", 1, null, "Forged Sword");
     when(loot.roll(eq(ann), eq(1), eq(0.0), eq("epic"), eq("sword"), any())).thenReturn(new DungeonLoot.Rolled(forged, null, "epic"));
     when(lockers.saveLocker(ann, locker)).thenReturn(false);
     LockerExtras.ReforgeResult failSave = rewards.reforge(ann, List.of("g1", "g2", "g3", "g4"), "sword");
     assertFalse(failSave.ok());
-    assertNotNull(locker.item("g1"));
-    assertNotNull(locker.item("g4"));
+    assertEquals(orderBefore, new ArrayList<>(locker.items().keySet()), "stash order preserved on rollback");
     assertEquals("g1", locker.loadout(0).get(39), "saved loadout slot restored on rollback");
-    assertEquals(10, locker.items().size(), "new item removed on rollback");
+    assertEquals("ep", locker.loadout(0).get(0), "unrelated loadout slot preserved on rollback");
 
     // Successful gear reforge with upgrade (0.1 < 0.25 -> rare -> epic), minTier = 1, dungeon set inherited
     when(lockers.saveLocker(ann, locker)).thenReturn(true);

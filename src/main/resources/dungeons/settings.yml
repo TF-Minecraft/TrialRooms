@@ -4,6 +4,9 @@
 open: false
 # Most runs at once; gates refuse more until one ends.
 max-runs: 4
+# Minimum RPG level and blocked unclassed/base classes for dungeon gate entry (staff /tr dungeon start bypasses).
+min-level: 2
+blocked-classes: [Default, Human, Test, Warrior, Archer, Mage, Bard, Guardian, Paladin]
 # Seconds between entering a fight room and its doors sealing (a solo player seals at once).
 countdown-seconds: 4
 # Seconds before a boss fight, counted once every playing member is in the boss room.

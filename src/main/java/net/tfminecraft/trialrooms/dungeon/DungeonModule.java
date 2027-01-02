@@ -169,6 +169,7 @@ public final class DungeonModule {
             // lockers may hold MMOItems even with loot off: they are never reforged
             plugins.registerEvents(new net.tfminecraft.trialrooms.dungeon.loot.ReforgeGuard(lockers::isDungeonItem), plugin);
             plugins.registerEvents(new net.tfminecraft.trialrooms.dungeon.loot.DurabilityGuard(runs::inDungeonWorld), plugin);
+            runs.eligibility(new RunManager.Eligibility(MmoLootForge::playerLevel, MmoLootForge::className));
         }
         if (plugins.isPluginEnabled("MMOItems") && plugins.isPluginEnabled("AdvancedCrafting")) {
             loot = new DungeonLoot(new MmoLootForge(plugin.getLogger()), this::lootKit, new java.util.Random());

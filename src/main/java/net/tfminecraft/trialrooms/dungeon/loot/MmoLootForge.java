@@ -62,12 +62,22 @@ public final class MmoLootForge implements LootForge {
     }
 
     /** Strips legacy colour/formatting codes and trims whitespace; null for null or blank. */
-    static String cleanClass(String raw) {
+    public static String cleanClass(String raw) {
         if (raw == null) {
             return null;
         }
         String cleaned = COLOUR_CODES.matcher(raw).replaceAll("").trim();
         return cleaned.isEmpty() ? null : cleaned;
+    }
+
+    /** A player's stripped RPG class name via MMOItems/MMOCore. */
+    public static String className(Player player) {
+        return cleanClass(PlayerData.get(player).getRPG().getClassName());
+    }
+
+    /** A player's RPG level via MMOItems/MMOCore. */
+    public static int playerLevel(Player player) {
+        return PlayerData.get(player).getRPG().getLevel();
     }
 
     @Override
@@ -139,7 +149,7 @@ public final class MmoLootForge implements LootForge {
 
     @Override
     public String playerClass(Player player) {
-        return cleanClass(PlayerData.get(player).getRPG().getClassName());
+        return className(player);
     }
 
     @Override

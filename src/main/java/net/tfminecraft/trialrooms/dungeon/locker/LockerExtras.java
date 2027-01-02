@@ -71,6 +71,11 @@ public interface LockerExtras {
         return null;
     }
 
+    /** Usable target bases for gear reforging (independent of shop prices). */
+    default List<Offer> reforgeTargets(Player player) {
+        return offers(player);
+    }
+
     /** Reforges N locker items of the same kind and rarity into a target gear item (or gem when targetBaseId is null). */
     default ReforgeResult reforge(Player player, List<String> ids, String targetBaseId) {
         return new ReforgeResult(false, net.tfminecraft.trialrooms.Texts.error("reforge.unavailable"));

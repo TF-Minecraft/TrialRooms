@@ -706,8 +706,11 @@ public final class DungeonRewards implements RunRewards, LockerExtras {
         LootForge.Socketed s = loot.socket(p, host, lockers.show(l, gem));
         switch (s.result()) {
             case DONE -> {
-                // (MMOItems rebuilds the item: its value and rarity/tier tags come along)
-                LootTags.copy(host, s.item());
+                // (MMOItems rebuilds the item: its value and rarity/tier tags come along; legacy items migrate to PDC)
+                LootTags.Info info = LootTags.read(host, loot.kit());
+                if (info != null) {
+                    LootTags.write(s.item(), info.rarity(), info.tier());
+                }
                 lockers.replace(l, item, valued(s.item(), value(host)));
                 l.remove(gem);
                 lockers.saveLocker(p, l);
@@ -726,7 +729,12 @@ public final class DungeonRewards implements RunRewards, LockerExtras {
 
     // ---- 4-to-1 gear & gem reforge
 
-    private record SlotRef(int loadout, int slot, String id) {
+    @Override
+    public List<Offer> reforgeTargets(Player p) {
+        return loot.usable(p).stream()
+                .map(b -> new Offer(b.id(), b.name().replace("%material%", "").trim().replaceAll("\\s+", " "), Map.of(),
+                        icon(b)))
+                .toList();
     }
 
     @Override
@@ -812,22 +820,11 @@ public final class DungeonRewards implements RunRewards, LockerExtras {
             return new ReforgeResult(false, Texts.error("shop.problem", "problem", rolled.problem()));
         }
         ItemStack result = valued(rolled.item(), r, loot.power(minTier), rolled.rarity(), isGem);
-        Map<String, byte[]> savedItems = new LinkedHashMap<>();
-        ids.forEach(id -> savedItems.put(id, l.item(id)));
-        List<SlotRef> savedSlots = new ArrayList<>();
-        for (int i = 0; i < Locker.LOADOUTS; i++) {
-            for (Map.Entry<Integer, String> e : l.loadout(i).entrySet()) {
-                if (savedItems.containsKey(e.getValue())) {
-                    savedSlots.add(new SlotRef(i, e.getKey(), e.getValue()));
-                }
-            }
-        }
-        ids.forEach(l::remove);
+        Runnable undo = l.removeAll(ids);
         String newId = lockers.file(l, result);
         if (!lockers.saveLocker(p, l)) {
             l.remove(newId);
-            savedItems.forEach(l::put);
-            savedSlots.forEach(ref -> l.restoreSlot(ref.loadout(), ref.slot(), ref.id()));
+            undo.run();
             return new ReforgeResult(false, Texts.error("loadout.not-saved"));
         }
         Message msg = upgraded

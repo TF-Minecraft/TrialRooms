@@ -96,10 +96,17 @@ public final class RunManager {
     /** The leader a freed dungeon is held for, until {@link #heldUntilMs}. */
     private UUID heldFor;
     private long heldUntilMs;
+    /** Reads a player's RPG level and class name for gate entry checks (MMOItems/MMOCore). */
+    public record Eligibility(java.util.function.ToIntFunction<Player> level,
+            java.util.function.Function<Player, String> className) {
+    }
+
     /** Dungeon lockers; null runs without them (loadouts can't be worn). */
     private LockerService lockers;
     /** What runs hand out; null hands out nothing. */
     private RunRewards rewards;
+    /** Gate entry level/subclass check; null skips RPG checks (e.g. without MMOItems). */
+    private Eligibility eligibility;
 
     /** A party leader waiting for a dungeon of a recipe. */
     record Waiting(UUID leader, String recipe) {
@@ -306,6 +313,11 @@ public final class RunManager {
     /** Uses dungeon lockers: worn loadouts come off whenever a player is sent back or found outside. */
     public void lockers(LockerService lockers) {
         this.lockers = lockers;
+    }
+
+    /** Sets the RPG level/subclass gate eligibility check. */
+    public void eligibility(Eligibility eligibility) {
+        this.eligibility = eligibility;
     }
 
     public LockerService lockers() {
@@ -669,6 +681,22 @@ public final class RunManager {
         if (group.size() < rules.minPlayers() || group.size() > rules.maxPlayers()) {
             Texts.error("gate.party-size", "min", rules.minPlayers(), "max", rules.maxPlayers(), "here", group.size()).send(p);
             return null;
+        }
+        if (useKey && eligibility != null) {
+            RunSettings s = settings();
+            for (Player m : group) {
+                boolean self = m.equals(p);
+                if (s.minLevel() > 0 && eligibility.level().applyAsInt(m) < s.minLevel()) {
+                    (self ? Texts.error("gate.low-level", "level", s.minLevel())
+                            : Texts.error("gate.member-low-level", "player", m.getName(), "level", s.minLevel())).send(p);
+                    return null;
+                }
+                if (!s.blockedClasses().isEmpty() && s.classBlocked(eligibility.className().apply(m))) {
+                    (self ? Texts.error("gate.no-subclass")
+                            : Texts.error("gate.member-no-subclass", "player", m.getName())).send(p);
+                    return null;
+                }
+            }
         }
         if (useKey && !rules.keyPath().isBlank() && !keys.holds(p, rules.keyPath())) {
             Texts.error("gate.no-key").send(p);
