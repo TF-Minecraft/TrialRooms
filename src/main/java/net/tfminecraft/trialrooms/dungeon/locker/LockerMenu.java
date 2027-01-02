@@ -147,7 +147,10 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
             return;
         }
         if (extras != null) {
-            inventory.setItem(SHOP, button(markIcon(), false, "menu.locker.shop", "marks", l.marks()));
+            LockerExtras.WeeklyMarks wm = extras.weeklyMarks(player);
+            inventory.setItem(SHOP, wm == null
+                    ? button(markIcon(), false, "menu.locker.shop", "marks", l.marks())
+                    : button(markIcon(), false, "menu.locker.shop-weekly", "marks", l.marks(), "used", wm.used(), "limit", wm.limit()));
         }
         for (int i = 0; i < Locker.LOADOUTS; i++) {
             boolean worn = l.worn() == i;
@@ -188,7 +191,10 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
     private void renderShop(Locker l) {
         offers = extras.offers(player);
         inventory.setItem(BACK, button(new ItemStack(Material.ARROW), false, "menu.locker.back"));
-        inventory.setItem(4, button(markIcon(), false, "menu.shop.marks", "marks", l.marks()));
+        LockerExtras.WeeklyMarks wm = extras.weeklyMarks(player);
+        inventory.setItem(4, wm == null
+                ? button(markIcon(), false, "menu.shop.marks", "marks", l.marks())
+                : button(markIcon(), false, "menu.shop.marks-weekly", "marks", l.marks(), "used", wm.used(), "limit", wm.limit()));
         int fit = Math.min(offers.size(), 54 - OFFERS);
         for (int i = 0; i < fit; i++) {
             LockerExtras.Offer o = offers.get(i);

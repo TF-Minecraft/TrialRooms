@@ -34,7 +34,7 @@ public final class DungeonCommand {
     static final List<String> SUBCOMMANDS = List.of("map", "preview", "start", "clear", "reload", "runs", "end",
             "rooms", "allies", "gate", "leave", "ready", "name", "locker", "supplies", "loot", "marks", "claim", "top", "stats", "finds", "insure", "sets",
             "mobtest", "attacks",
-            "losses", "restore");
+            "losses", "restore", "owe");
     /** What players without the staff permission may use. */
     public static final List<String> PLAYER_SUBCOMMANDS = List.of("leave", "ready", "name", "locker", "supplies", "claim", "top", "stats",
             "sets", "finds", "insure");
@@ -97,6 +97,7 @@ public final class DungeonCommand {
             }
             case "losses" -> losses(sender, args);
             case "restore" -> restore(sender, args);
+            case "owe" -> owe(sender, args);
             case "clear" -> Texts.staff("staff.cleared", "count", module.clearPreviews()).send(sender);
             case "reload" -> {
                 List<String> problems = module.reload();
@@ -547,6 +548,63 @@ public final class DungeonCommand {
         var l = module.runs().restoreLoss(target.getUniqueId(), id);
         (l == null ? Texts.error("staff.no-loss", "id", id)
                 : Texts.staff("staff.loss-restored", "id", id, "player", args[1])).send(sender);
+    }
+
+    /** Maximum items queued by a single {@code /tr dungeon owe} call. */
+    static final int MAX_OWE_AMOUNT = 64;
+
+    /** Staff: queues a TLibs item into a specific character's locker (delivered now if online on it outside a dungeon). */
+    private void owe(CommandSender sender, String[] args) {
+        DungeonLoot loot = module.loot();
+        LockerService lockers = module.runs().lockers();
+        if (loot == null || lockers == null) {
+            Texts.error("staff.loot-off").send(sender);
+            return;
+        }
+        if (args.length < 4) {
+            Texts.usage("usage.owe").send(sender);
+            return;
+        }
+        org.bukkit.OfflinePlayer target = known(args[1]);
+        if (target == null) {
+            Texts.error("staff.unknown-player", "player", args[1]).send(sender);
+            return;
+        }
+        int amount = 1;
+        if (args.length >= 5) {
+            try {
+                amount = Integer.parseInt(args[4]);
+            } catch (NumberFormatException e) {
+                amount = 0;
+            }
+            if (amount < 1 || amount > MAX_OWE_AMOUNT) {
+                Texts.error("staff.bad-owe-amount", "max", MAX_OWE_AMOUNT).send(sender);
+                return;
+            }
+        }
+        String path = args[3];
+        org.bukkit.inventory.ItemStack item;
+        try {
+            item = loot.item(path);
+        } catch (RuntimeException | LinkageError e) {
+            item = null;
+        }
+        if (item == null || item.getType().isAir() || (item.getType() == Material.DIRT && !path.equalsIgnoreCase("v.dirt"))) {
+            Texts.error("staff.no-item", "item", path).send(sender);
+            return;
+        }
+        String character = args[2];
+        if (!lockers.oweTo(target.getUniqueId(), character, item, amount)) {
+            Texts.error("staff.not-saved").send(sender);
+            return;
+        }
+        Player online = target.getPlayer();
+        if (online != null && !module.runs().inDungeonWorld(online)) {
+            module.runs().sweep(online);
+        }
+        String name = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+                .serialize(item.effectiveName());
+        Texts.staff("staff.owed", "amount", amount, "item", name, "player", args[1], "character", character).send(sender);
     }
 
     /** Tab completion for the arguments after {@code dungeon}. */

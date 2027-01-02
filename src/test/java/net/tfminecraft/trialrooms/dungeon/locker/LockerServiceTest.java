@@ -820,4 +820,78 @@ class LockerServiceTest {
     assertEquals(0, supplies(ann));
     Files.delete(tmp);
   }
+
+  @Test
+  void takeOffDoesNotWarnNoRoomJustBecauseSpoilsAreOwed() {
+    String id = lockers.add(ann, named(Material.DIAMOND_SWORD, "Rime Blade"));
+    Locker l = lockers.locker(ann);
+    l.assign(0, 0, id);
+    ann.getInventory().setItem(0, named(Material.IRON_SWORD, "Own Sword"));
+    assertEquals(LockerService.Result.DONE, lockers.wear(ann, 0));
+    lockers.owe(l, new ItemStack(Material.GOLD_INGOT, 3));
+    assertTrue(lockers.saveLocker(ann, l));
+    while (Said.next(ann) != null) {}
+    assertEquals(LockerService.Result.DONE, lockers.takeOff(ann));
+    assertEquals(Material.IRON_SWORD, ann.getInventory().getItem(0).getType());
+    assertNull(Said.next(ann), "spoils in owed must not trigger a false no-room warning");
+  }
+
+  @Test
+  void settleCollectsSuppliesBeforeReturningDisplacedItems() {
+    String id = lockers.add(ann, named(Material.DIAMOND_SWORD, "Rime Blade"));
+    Locker l = lockers.locker(ann);
+    l.assign(0, 0, id);
+    l.supplies("potion", 3);
+    l.packed("potion", 3);
+    ann.getInventory().setItem(0, named(Material.IRON_SWORD, "Own Sword"));
+    for (int slot = 1; slot < 36; slot++) {
+      ann.getInventory().setItem(slot, new ItemStack(Material.STONE, 64));
+    }
+    assertEquals(LockerService.Result.DONE, lockers.wear(ann, 0));
+    // move the worn sword out of slot 0 and put a dungeon supply in slot 0 so every storage slot is full
+    ann.getInventory().setItem(0, net.tfminecraft.trialrooms.dungeon.supply.SupplyItems.make(POTION, 2));
+    l.out("potion", 2);
+    assertTrue(lockers.saveLocker(ann, l));
+    while (Said.next(ann) != null) {}
+    lockers.settle(ann, false);
+    assertEquals(Material.IRON_SWORD, ann.getInventory().getItem(0).getType(),
+        "supplies cleared before takeOff so own item returns cleanly");
+    assertEquals(0, supplies(ann));
+    assertNull(Said.next(ann));
+    assertFalse(lockers.collectSupplies(ann), "no supplies left");
+    ann.getInventory().setItem(1, net.tfminecraft.trialrooms.dungeon.supply.SupplyItems.make(POTION, 1));
+    assertTrue(lockers.collectSupplies(ann), "collects supply directly");
+    assertEquals(0, supplies(ann));
+    characterOf.remove("Ann");
+    assertFalse(lockers.collectSupplies(ann), "no active character");
+    characterOf.put("Ann", "c1");
+  }
+
+  @Test
+  void oweToQueuesStacksForOfflineAndOnlineCharactersAndHandlesErrors() throws Exception {
+    java.util.UUID offlineId = java.util.UUID.randomUUID();
+    ItemStack sword = new ItemStack(Material.IRON_SWORD); // maxStackSize = 1
+    assertTrue(lockers.oweTo(offlineId, "char-off", sword, 3));
+    Locker off = store.read(offlineId, "char-off");
+    assertEquals(3, off.owed().size());
+
+    // online character's open locker
+    Locker l = lockers.locker(ann);
+    assertTrue(lockers.oweTo(ann.getUniqueId(), "c1", new ItemStack(Material.GOLD_INGOT), 5));
+    assertEquals(1, l.owed().size());
+
+    // save failure rolls back owed
+    Path tmp = store.file(ann.getUniqueId(), "c1").resolveSibling("c1.locker.tmp");
+    Files.createDirectories(tmp);
+    assertFalse(lockers.oweTo(ann.getUniqueId(), "c1", new ItemStack(Material.DIAMOND), 1));
+    assertEquals(1, l.owed().size(), "rolled back on save failure");
+    Files.delete(tmp);
+
+    // broken locker returns false
+    java.util.UUID brokenId = java.util.UUID.randomUUID();
+    Path brokenFile = store.file(brokenId, "c-bad");
+    Files.createDirectories(brokenFile.getParent());
+    Files.writeString(brokenFile, "not valid yaml: [");
+    assertFalse(lockers.oweTo(brokenId, "c-bad", new ItemStack(Material.DIAMOND), 1));
+  }
 }

@@ -104,6 +104,14 @@ public final class RunListener implements Listener {
         return null;
     }
 
+    /** Gear never loses vanilla durability inside the dungeon world. */
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onItemDamage(org.bukkit.event.player.PlayerItemDamageEvent event) {
+        if (runs.inDungeonWorld(event.getPlayer())) {
+            event.setCancelled(true);
+        }
+    }
+
     /** First look at every hit: downed players can't be hurt or hurt others, and players never hurt players. */
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onAnyDamage(EntityDamageEvent event) {

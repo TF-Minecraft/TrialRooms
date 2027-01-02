@@ -740,4 +740,17 @@ class RunListenerTest {
     l.onPotion(unwarded);
     verify(unwarded, never()).setCancelled(anyBoolean());
   }
+
+  @Test
+  void gearDoesNotLoseVanillaDurabilityInsideDungeonWorld() {
+    Player p = player();
+    var e = mock(org.bukkit.event.player.PlayerItemDamageEvent.class);
+    when(e.getPlayer()).thenReturn(p);
+    when(runs.inDungeonWorld(p)).thenReturn(false);
+    l.onItemDamage(e);
+    verify(e, never()).setCancelled(true);
+    when(runs.inDungeonWorld(p)).thenReturn(true);
+    l.onItemDamage(e);
+    verify(e).setCancelled(true);
+  }
 }

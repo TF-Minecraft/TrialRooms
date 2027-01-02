@@ -453,4 +453,33 @@ class LockerMenuTest {
     when(bare.getType()).thenReturn(Material.DIAMOND_BOOTS);
     assertEquals(org.bukkit.inventory.EquipmentSlot.FEET, LockerMenu.wornOn(bare), "no meta at all");
   }
+
+  @Test
+  void lockerAndShopScreensShowWeeklyMarksWhenProvided() {
+    LockerExtras extras = new LockerExtras() {
+      @Override public java.util.List<Offer> offers(org.bukkit.entity.Player player) { return java.util.List.of(); }
+      @Override public net.tfminecraft.tlibs.feedback.Message buy(org.bukkit.entity.Player player, String item, String rarity) {
+        return net.tfminecraft.trialrooms.Texts.info("shop.unavailable");
+      }
+      @Override public java.util.List<Part> parts(org.bukkit.entity.Player player, String item, String other) { return java.util.List.of(); }
+      @Override public net.tfminecraft.tlibs.feedback.Message trade(org.bukkit.entity.Player player, String item, String other, String slot) {
+        return net.tfminecraft.trialrooms.Texts.info("trade.gone");
+      }
+      @Override public net.tfminecraft.tlibs.feedback.Message socket(org.bukkit.entity.Player player, String gem, String item) {
+        return net.tfminecraft.trialrooms.Texts.info("socket.gone");
+      }
+      @Override public WeeklyMarks weeklyMarks(org.bukkit.entity.Player player) { return new WeeklyMarks(25, 60); }
+    };
+    LockerMenu m = new LockerMenu(lockers, ann, p -> true, extras);
+    m.open();
+    String shopBtn = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+        .serialize(net.kyori.adventure.text.Component.join(net.kyori.adventure.text.JoinConfiguration.newlines(),
+            m.getInventory().getItem(LockerMenu.SHOP).lore()));
+    assertTrue(shopBtn.contains("25/60"), shopBtn);
+    m.click(LockerMenu.SHOP);
+    String marksBtn = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+        .serialize(net.kyori.adventure.text.Component.join(net.kyori.adventure.text.JoinConfiguration.newlines(),
+            m.getInventory().getItem(4).lore()));
+    assertTrue(marksBtn.contains("25/60"), marksBtn);
+  }
 }

@@ -54,6 +54,8 @@ public final class DungeonRewards implements RunRewards, LockerExtras {
     private java.util.function.Predicate<String> console; // (only used once cosmetics are set)
 
     private AccountLimits accounts;
+    /** Last run id for which each player was told they hit the weekly marks cap (at most one notice per run). */
+    private final Map<UUID, UUID> marksCapNotified = new java.util.HashMap<>();
 
     /** Limits cosmetics per player account too (all their characters together), not only per character. */
     public DungeonRewards accounts(AccountLimits accounts) {
@@ -270,23 +272,36 @@ public final class DungeonRewards implements RunRewards, LockerExtras {
      */
     @Override
     public Find find(Player p, String recipe, int tier, Moment moment, UUID run, double boost) {
+        return find(p, recipe, tier, moment, run, boost, 0);
+    }
+
+    @Override
+    public Find find(Player p, String recipe, int tier, Moment moment, UUID run, double boost, int heldMarks) {
         RewardRules r = rules.get();
         Locker l = lockers.locker(p);
         if (r == null || l == null) {
             return null;
         }
         week(l);
+        int remaining = Math.max(0, r.weeklyMarks() - l.weekMarks() - heldMarks);
         if (!l.lastRun().equals(run.toString())) {
             boolean rolls = l.weekRuns(recipe) < r.weeklyRuns();
             if (rolls) {
                 l.weekRun(recipe, l.weekRuns(recipe) + 1);
+            } else if (remaining <= 0) {
+                Texts.info("loot.week-all-done").send(p);
+                marksCapNotified.put(p.getUniqueId(), run);
             } else {
                 Texts.info("loot.week-done").send(p);
             }
             l.lastRun(run.toString(), rolls);
         }
         boolean rolls = l.lastRunRewarded();
-        int marks = (int) Math.round(r.marks(moment) * boost);
+        int rawMarks = (int) Math.round(r.marks(moment) * boost);
+        int marks = Math.min(rawMarks, remaining);
+        if (rawMarks > 0 && remaining <= rawMarks) {
+            notifyMarksCapped(p, run, r.weeklyMarks());
+        }
         ItemStack found = null;
         if (rolls) {
             double chance = Math.min(1, r.chance(moment) * boost);
@@ -308,6 +323,30 @@ public final class DungeonRewards implements RunRewards, LockerExtras {
                 : marks > 0 ? Texts.word("finds.label-item", "item", name(found), "marks", marks) : name(found);
         return new Find(moment, 0, label, value, marks, rolls, found == null ? List.of() : List.of(lockers.encode(found)),
                 List.of(), true);
+    }
+
+    private void notifyMarksCapped(Player p, UUID run, int limit) {
+        if (!run.equals(marksCapNotified.put(p.getUniqueId(), run))) {
+            Texts.info("loot.marks-capped", "limit", limit).send(p);
+        }
+    }
+
+    @Override
+    public WeeklyStatus weeklyStatus(Player p) {
+        RewardRules r = rules.get();
+        Locker l = r == null ? null : lockers.locker(p);
+        if (l == null) {
+            return null;
+        }
+        boolean sameWeek = week(clock.getAsLong(), zone).equals(l.week());
+        return new WeeklyStatus(sameWeek ? l.weekMarks() : 0, r.weeklyMarks(), r.weeklyRuns(),
+                sameWeek ? l.weekRuns() : Map.of());
+    }
+
+    @Override
+    public WeeklyMarks weeklyMarks(Player p) {
+        WeeklyStatus s = weeklyStatus(p);
+        return s == null ? null : new WeeklyMarks(s.marksUsed(), s.marksLimit());
     }
 
     /** A cleared room's spoils, rolled now and held until they come home. */
@@ -476,26 +515,30 @@ public final class DungeonRewards implements RunRewards, LockerExtras {
         if (r == null || l == null) {
             return;
         }
-        String week = week(clock.getAsLong(), zone);
-        if (!week.equals(l.week())) {
-            l.newWeek(week);
-        }
+        week(l);
+        int remaining = Math.max(0, r.weeklyMarks() - l.weekMarks());
         if (!l.lastRun().equals(run.toString())) {
             // The first reward of a run decides whether it counts towards this week's item runs.
             boolean rolls = l.weekRuns(recipe) < r.weeklyRuns();
             if (rolls) {
                 l.weekRun(recipe, l.weekRuns(recipe) + 1);
+            } else if (remaining <= 0) {
+                Texts.info("loot.week-all-done").send(p);
+                marksCapNotified.put(p.getUniqueId(), run);
             } else {
                 Texts.info("loot.week-done").send(p);
             }
             l.lastRun(run.toString(), rolls);
         }
-        int pay = Math.min((int) Math.round(r.marks(moment) * boost) + (par ? r.parMarks() : 0),
-                Math.max(0, r.weeklyMarks() - l.weekMarks()));
+        int rawMarks = (int) Math.round(r.marks(moment) * boost) + (par ? r.parMarks() : 0);
+        int pay = Math.min(rawMarks, remaining);
         if (pay > 0) {
             l.marks(l.marks() + pay);
             l.weekMarks(l.weekMarks() + pay);
             Texts.reward("loot.marks", "marks", pay, "total", l.marks()).on(Channel.ACTION_BAR).send(p);
+        }
+        if (rawMarks > 0 && remaining <= rawMarks) {
+            notifyMarksCapped(p, run, r.weeklyMarks());
         }
         ItemStack found = null;
         if (l.lastRunRewarded()) {

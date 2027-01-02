@@ -16,6 +16,15 @@ public interface LockerExtras {
         }
     }
 
+    /** A character's weekly marks progress (used and weekly cap). */
+    record WeeklyMarks(int used, int limit) {
+    }
+
+    /** This character's weekly marks progress, or null when unavailable. */
+    default WeeklyMarks weeklyMarks(Player player) {
+        return null;
+    }
+
     /** What dungeon marks look like (an item with the mark's art), or null for an emerald. */
     default org.bukkit.inventory.ItemStack markLook() {
         return null;

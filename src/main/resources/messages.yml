@@ -267,7 +267,9 @@ loot:
   trophy: "A trophy: <accent>{trophy}</accent>! <text>It waits for you outside the dungeon."
   spoils-not-saved: "Your spoils could not be saved yet. <text>Tell staff."
   spoils: "Spoils: <val>{spoils}</val> <text>(yours when you leave the dungeon)"
-  week-done: "You have had this week's loot from this dungeon: it pays marks only until the week turns."
+  week-done: "You have had this week's gear rolls from this dungeon: it pays marks and spoils until Monday."
+  week-all-done: "You have reached this week's gear rolls and marks limits here: runs pay spoils only until Monday."
+  marks-capped: "You have reached this week's limit of <val>{limit}</val> dungeon marks (resets Monday)."
   finds-not-saved: "Your finds could not be saved yet. <text>Tell staff."
   marks: "+<accent>{marks}</accent> dungeon marks <text>(<val>{total}</val> in your locker)"
   found-not-saved: "You found {item}, but your locker could not be saved yet. <text>Tell staff."
@@ -281,7 +283,9 @@ locker:
   not-saved: "The locker could not be saved. <text>Tell staff if this keeps happening."
   no-room: "Some of your own items found no room: <text>make space and they will come back."
   claimed: "The items waiting for you are in your bags."
-  still-waiting: "<val>{count}</val> stacks still wait for you: <text>make room, then <accent>/tr dungeon claim</accent>."
+  still-waiting: "<val>{count}</val> stacks still wait for you: <text>make room, then {claim}."
+  claim-button: "<accent>/tr dungeon claim</accent>"
+  claim-button-hover: "Click to claim your waiting items"
 
 # Loadouts.
 loadout:
@@ -356,6 +360,10 @@ totals:
   runs: "<bullet>Runs <val>{runs}</val>, cleared <val>{wins}"
   fights: "<bullet>Kills <val>{kills}</val>, damage dealt <val>{dealt}</val>, taken <val>{taken}"
   falls: "<bullet>Falls <val>{falls}</val>, revives <val>{revives}"
+  week-header: "<header>This week</header> (resets Monday)"
+  week-marks: "<bullet>Marks <val>{used}/{limit}</val>"
+  week-runs: "<bullet>Loot runs {runs}"
+  week-run: "{mode} <val>{used}/{limit}</val>"
 
 # A run's summary.
 summary:
@@ -421,6 +429,13 @@ menu:
       Buy the dungeon item you want.
 
       <hint>Click to open
+    shop-weekly: |-
+      <accent>Mark shop</accent>
+      Your marks: <val>{marks}</val>
+      This week: <val>{used}/{limit}</val> marks (resets Monday)
+      Buy the dungeon item you want.
+
+      <hint>Click to open
     loadout: |-
       <accent>Loadout {loadout}</accent>
       Items: <val>{items}</val>
@@ -459,6 +474,11 @@ menu:
       <accent>Your marks: {marks}</accent>
       <hint>Click</hint> an item: buy its first rarity
       <hint>Shift-click</hint>: buy its second
+    marks-weekly: |-
+      <accent>Your marks: {marks}</accent>
+      This week: <val>{used}/{limit}</val> marks (resets Monday)
+      <hint>Click</hint> an item: buy its first rarity
+      <hint>Shift-click</hint>: buy its second
     offer: "<accent>{item}"
     price: "<hint>Click:</hint> <val>{rarity}</val> for <val>{marks}</val> marks"
     price-second: "<hint>Shift-click:</hint> <val>{rarity}</val> for <val>{marks}</val> marks"
@@ -483,6 +503,10 @@ menu:
     par: "Par: <val>{time}</val> (beat it: better vault)"
     record: "Record: <val>{time}</val> by <val>{party}"
     own: "{party}'s best: <val>{time}"
+    weekly-runs: "Weekly loot runs: <val>{used}/{limit}</val> (resets Monday)"
+    weekly-runs-done: "Weekly loot runs: <warning>{used}/{limit}</warning> (spoils still drop, resets Monday)"
+    weekly-marks: "Weekly marks: <val>{used}/{limit}</val>"
+    weekly-marks-done: "Weekly marks: <warning>{used}/{limit}</warning> (capped until Monday)"
     locked: "<error>Locked:</error> win <val>{difficulty}</val> here first."
     enter: "<hint>Click to enter"
   line: "{text}"
@@ -593,8 +617,9 @@ usage:
   mobtest: "Usage: <accent>/tr dungeon mobtest <mob> [tier 1-4] [leader]</accent> (in game)"
   losses: "Usage: <accent>/tr dungeon losses <player></accent>"
   restore: "Usage: <accent>/tr dungeon restore <player> <id></accent> (ids from <accent>/tr dungeon losses</accent>)"
+  owe: "Usage: <accent>/tr dungeon owe <player> <character-uuid> <item-path> [amount]</accent>"
   map: "Usage: <accent>/tr dungeon <map|preview> <recipe> [seed]</accent><newline>Recipes: <val>{recipes}"
-  all: "Usage: <accent>/tr dungeon <map|preview|start> <recipe> [seed] | clear | reload | runs | end <run> | rooms <run> | allies | gate <add <recipe>|remove|list> | leave | ready | top <dungeon> | stats | locker [give <player>] | supplies [give <player> <supply> [amount]] | loot <player> [tier] [rarity|any] [item|gem] | marks <player> <amount> | finds | insure | losses <player> | restore <player> <id> | mobtest <mob> [tier] [leader] | attacks"
+  all: "Usage: <accent>/tr dungeon <map|preview|start> <recipe> [seed] | clear | reload | runs | end <run> | rooms <run> | allies | gate <add <recipe>|remove|list> | leave | ready | top <dungeon> | stats | locker [give <player>] | supplies [give <player> <supply> [amount]] | loot <player> [tier] [rarity|any] [item|gem] | marks <player> <amount> | finds | insure | losses <player> | restore <player> <id> | owe <player> <character-uuid> <item-path> [amount] | mobtest <mob> [tier] [leader] | attacks"
 
 # Only staff see these.
 staff:
@@ -641,6 +666,10 @@ staff:
   losses: "Dungeon losses of <val>{player}</val> (latest last):"
   no-loss: "No loss <val>#{id}</val> to give back (wrong id, or given back already)."
   loss-restored: "Loss <val>#{id}</val> given back: it waits for the character of <val>{player}</val> that lost it, outside the dungeon."
+  unknown-player: "No player found called <val>{player}</val>."
+  bad-owe-amount: "The amount must be a whole number from 1 to <val>{max}</val>."
+  no-item: "No item found at <val>{item}</val>."
+  owed: "Queued <val>{amount}</val> <val>{item}</val> for <val>{player}</val> (<val>{character}</val>)."
   member: "  member <val>{player}</val> {state} online room <val>{room}"
   member-away: "  member <val>{player}</val> {state} away room <val>{room}"
   room: "room <val>{room}</val> {type} {state} at <val>{x} {y} {z}</val> ({template}){event}"
