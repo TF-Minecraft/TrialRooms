@@ -96,6 +96,18 @@ public final class DifficultyMenu implements ClickMenu, InventoryHolder {
                     lore.addAll(Texts.lines("menu.difficulty.own", "party", mine, "time", Records.time(own)));
                 }
             }
+            RunRewards.WeeklyStatus weeklyStatus = runs.weeklyStatus(player);
+            if (weeklyStatus != null) {
+                int usedRuns = weeklyStatus.runsUsed(gate.recipe());
+                int runsLimit = weeklyStatus.runsLimit();
+                int usedMarks = weeklyStatus.marksUsed();
+                int marksLimit = weeklyStatus.marksLimit();
+                lore.add(Component.empty());
+                lore.addAll(Texts.lines(usedRuns >= runsLimit ? "menu.difficulty.weekly-runs-done" : "menu.difficulty.weekly-runs",
+                        "used", usedRuns, "limit", runsLimit));
+                lore.addAll(Texts.lines(usedMarks >= marksLimit ? "menu.difficulty.weekly-marks-done" : "menu.difficulty.weekly-marks",
+                        "used", usedMarks, "limit", marksLimit));
+            }
             if (!open) {
                 Difficulty needs = entry.difficulty(d.needs());
                 lore.add(Component.empty());

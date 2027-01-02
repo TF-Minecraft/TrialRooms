@@ -181,4 +181,21 @@ class DifficultyMenuTest {
     server.getScheduler().performOneTick();
     verify(runs).useGate(ann, gate, "d4");
   }
+
+  @Test
+  void theScreenShowsWeeklyRunsAndMarksProgressAndCappedState() {
+    when(runs.weeklyStatus(ann)).thenReturn(new RunRewards.WeeklyStatus(20, 60, 3, Map.of("delve", 1)));
+    DifficultyMenu m = new DifficultyMenu(runs, plugin, ann, gate, entry(List.of(normal)));
+    m.open();
+    String uncapped = text(m.getInventory().getItem(m.slot(0)));
+    assertTrue(uncapped.contains("Weekly loot runs: 1/3 (resets Monday)"), uncapped);
+    assertTrue(uncapped.contains("Weekly marks: 20/60"), uncapped);
+
+    when(runs.weeklyStatus(ann)).thenReturn(new RunRewards.WeeklyStatus(60, 60, 3, Map.of("delve", 3)));
+    DifficultyMenu capped = new DifficultyMenu(runs, plugin, ann, gate, entry(List.of(normal)));
+    capped.open();
+    String cappedText = text(capped.getInventory().getItem(capped.slot(0)));
+    assertTrue(cappedText.contains("Weekly loot runs: 3/3 (spoils still drop, resets Monday)"), cappedText);
+    assertTrue(cappedText.contains("Weekly marks: 60/60 (capped until Monday)"), cappedText);
+  }
 }

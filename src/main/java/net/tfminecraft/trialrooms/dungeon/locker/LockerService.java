@@ -277,6 +277,12 @@ public final class LockerService {
         }
     }
 
+    /** Takes every dungeon supply out of a player's hands and settles it with their locker. */
+    public boolean collectSupplies(Player p) {
+        Locker l = locker(p);
+        return l != null && collectSupplies(p, l);
+    }
+
     /**
      * Takes every supply out of a player's hands: what a run took and did not use goes back, what
      * was found in it is kept. True when anything changed.
@@ -540,7 +546,7 @@ public final class LockerService {
             // quarantines its copies of the own items instead of handing them out twice.
             return Result.SAVE_FAILED;
         }
-        if (!l.owed().isEmpty()) {
+        if (!left.isEmpty()) {
             Texts.warning("locker.no-room").send(p);
         }
         return Result.DONE;
@@ -597,6 +603,7 @@ public final class LockerService {
             Accessories.refill.accept(p);
             return;
         }
+        collectSupplies(p, l);
         if (l.worn() >= 0) {
             if (committed(p, l)) {
                 takeOff(p);
@@ -612,7 +619,6 @@ public final class LockerService {
             }
         }
         collect(p, l, false);
-        collectSupplies(p, l);
         if (l.fromBackup && !l.owed().isEmpty()) {
             // The backup is one save behind: what it owes may have been handed over already.
             if (!store.quarantine(p.getUniqueId(), characters.apply(p), "owed items in a locker read from its backup",
@@ -658,7 +664,8 @@ public final class LockerService {
         if (still.isEmpty()) {
             Texts.success("locker.claimed").send(p);
         } else {
-            Texts.warning("locker.still-waiting", "count", still.size()).send(p);
+            Texts.warning("locker.still-waiting", "count", still.size(),
+                    "claim", Texts.button("locker.claim-button", "/tr dungeon claim")).send(p);
         }
     }
 
@@ -692,6 +699,40 @@ public final class LockerService {
         }
         l.clearOwed();
         merged.forEach(l::owe);
+    }
+
+    /**
+     * Queues {@code amount} of {@code item} (split into valid stacks) into a specific character's
+     * locker, whether that player is online or offline. Returns false if the locker is broken or
+     * could not be saved.
+     */
+    public boolean oweTo(UUID player, String character, ItemStack item, int amount) {
+        Locker l;
+        try {
+            l = lockerOf(player, character);
+        } catch (LockerStore.BrokenLocker e) {
+            log.severe("[dungeons] " + e.getMessage());
+            return false;
+        }
+        if (l.fromBackup) {
+            log.severe("[dungeons] refused to queue items for " + player + "/" + character + ": locker was read from backup");
+            return false;
+        }
+        List<byte[]> before = new ArrayList<>(l.owed());
+        int maxStack = Math.max(1, item.getMaxStackSize());
+        for (int left = amount; left > 0; ) {
+            ItemStack stack = item.clone();
+            int take = Math.min(left, maxStack);
+            stack.setAmount(take);
+            owe(l, stack);
+            left -= take;
+        }
+        if (!saveOf(player, character, l)) {
+            l.clearOwed();
+            before.forEach(l::owe);
+            return false;
+        }
+        return true;
     }
 
     /**

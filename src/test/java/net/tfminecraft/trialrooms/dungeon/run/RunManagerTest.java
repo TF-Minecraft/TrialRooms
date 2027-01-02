@@ -3421,4 +3421,32 @@ class RunManagerTest {
     var r = layout.rooms().get(room);
     return new double[] {(r.originX() + r.widthCells() / 2.0) * 32, 65, (r.originZ() + r.depthCells() / 2.0) * 32};
   }
+
+  @Test
+  void totalsIncludeWeeklySummaryAndModeLabels() {
+    PlayerMock a = player("Ann");
+    Records records = new Records(temp.resolve("records-weekly.yml").toFile(), Logger.getLogger("t"));
+    runs.records(records);
+    assertNull(runs.weeklyStatus(a));
+
+    RunRewards rew = mock(RunRewards.class);
+    runs.rewards(rew);
+    when(rew.weeklyStatus(a)).thenReturn(new RunRewards.WeeklyStatus(25, 60, 3, Map.of()));
+    List<String> noGates = Said.plain(runs.totals(a));
+    assertTrue(noGates.contains("This week (resets Monday)"), noGates.toString());
+    assertTrue(noGates.contains("■ Marks 25/60"), noGates.toString());
+    assertFalse(noGates.stream().anyMatch(s -> s.contains("Loot runs")), noGates.toString());
+
+    gates.add(main.getBlockAt(1, 69, 1), "delve_seithr");
+    gates.add(main.getBlockAt(2, 69, 1), "dungeon_seithr");
+    gates.add(main.getBlockAt(3, 69, 1), "warband_seithr");
+    when(rew.weeklyStatus(a)).thenReturn(new RunRewards.WeeklyStatus(25, 60, 3,
+        Map.of("delve_seithr", 1, "warband_seithr", 3)));
+    List<String> withGates = Said.plain(runs.totals(a));
+    assertTrue(withGates.contains("■ Loot runs Delve 1/3, Dungeon 0/3, Warband 3/3"), withGates.toString());
+
+    // modeLabel: duplicate prefix and no-underscore fallback
+    assertEquals("Delve seithr", RunManager.modeLabel("delve_seithr", List.of("delve_seithr", "delve_greybox")));
+    assertEquals("Delve", RunManager.modeLabel("delve", List.of("delve", "dungeon_seithr")));
+  }
 }

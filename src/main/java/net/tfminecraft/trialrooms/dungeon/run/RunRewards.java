@@ -57,11 +57,32 @@ public interface RunRewards {
         }
     }
 
+    /** A character's weekly loot and marks usage for the current week (0 when the week has rolled over). */
+    record WeeklyStatus(int marksUsed, int marksLimit, int runsLimit, java.util.Map<String, Integer> runsUsed) {
+        public WeeklyStatus {
+            runsUsed = java.util.Map.copyOf(runsUsed);
+        }
+
+        public int runsUsed(String recipe) {
+            return runsUsed.getOrDefault(recipe, 0);
+        }
+    }
+
+    /** This character's weekly marks and loot-run usage, or null when rewards are off or locker unavailable. */
+    default WeeklyStatus weeklyStatus(Player player) {
+        return null;
+    }
+
     void reward(Player player, String recipe, int tier, Moment moment, UUID run);
 
     /** A find for a player at a moment of a banking run (item chances and marks times {@code boost}). */
     default Find find(Player player, String recipe, int tier, Moment moment, UUID run, double boost) {
         return Find.of(moment);
+    }
+
+    /** A find for a player at a moment of a banking run, accounting for {@code heldMarks} already held in this run. */
+    default Find find(Player player, String recipe, int tier, Moment moment, UUID run, double boost, int heldMarks) {
+        return find(player, recipe, tier, moment, run, boost);
     }
 
     /** A cleared room's spoils, as a find of a banking run. */

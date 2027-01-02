@@ -97,6 +97,15 @@ final class RunFinds {
         return ar.held.computeIfAbsent(player, k -> new Held());
     }
 
+    /** Marks already carried or banked by a member in this run. */
+    int heldMarks(ActiveRun ar, UUID player) {
+        Held h = ar.held.get(player);
+        if (h == null) {
+            return 0;
+        }
+        return h.carried.stream().mapToInt(Find::marks).sum() + h.banked.stream().mapToInt(Find::marks).sum();
+    }
+
     // ------------------------------------------------------------------ carrying, banking, falling
 
     /** A find a member now carries. */

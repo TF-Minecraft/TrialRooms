@@ -340,7 +340,8 @@ public final class RunManager {
             // carried: rolled once it comes home (or lost on a fall)
             forPlaying(ar, "the carried " + moment, p -> {
                 if (ar.run.member(p.getUniqueId()).status() != Status.OUT) { // (out of the fight: nothing to find)
-                    RunRewards.Find f = rewards.find(p, ar.run.recipeId(), ar.rules.tier(), moment, ar.run.id(), ar.boost);
+                    RunRewards.Find f = rewards.find(p, ar.run.recipeId(), ar.rules.tier(), moment, ar.run.id(), ar.boost,
+                            finds.heldMarks(ar, p.getUniqueId()));
                     if (f != null) {
                         finds.carry(ar, p, f);
                     }
@@ -2161,6 +2162,7 @@ public final class RunManager {
             to = Bukkit.getWorlds().get(0).getSpawnLocation();
         }
         if (lockers != null) {
+            lockers.collectSupplies(p); // free supply slots before displaced own items return
             lockers.takeOff(p); // dungeon items never leave the dungeon world
             map.take(p); // (a map put away with the player's own items comes back with them)
         }
@@ -2511,6 +2513,23 @@ public final class RunManager {
         }
     }
 
+    /** This character's weekly marks and loot-run usage, or null when rewards are off or locker unavailable. */
+    public RunRewards.WeeklyStatus weeklyStatus(Player p) {
+        return rewards == null ? null : rewards.weeklyStatus(p);
+    }
+
+    /** Human-readable label for a recipe id: the capitalised first word when unique among the shown recipes. */
+    static String modeLabel(String recipe, java.util.Collection<String> shown) {
+        int cut = recipe.indexOf('_');
+        String head = cut > 0 ? recipe.substring(0, cut) : recipe;
+        long same = shown.stream().filter(r -> {
+            int c = r.indexOf('_');
+            return head.equals(c > 0 ? r.substring(0, c) : r);
+        }).count();
+        String base = same == 1 ? head : recipe.replace('_', ' ');
+        return Character.toUpperCase(base.charAt(0)) + base.substring(1);
+    }
+
     /** A player's dungeon totals on their current character, as chat lines. */
     public List<Message> totals(Player p) {
         String character = characters.activeCharacterId(p);
@@ -2518,10 +2537,26 @@ public final class RunManager {
             return List.of(Texts.error("totals.none"));
         }
         Records.Lifetime t = records.lifetime(character);
-        return List.of(Texts.list("totals.header"),
+        List<Message> out = new ArrayList<>(List.of(Texts.list("totals.header"),
                 Texts.list("totals.runs", "runs", t.runs(), "wins", t.wins()),
                 Texts.list("totals.fights", "kills", t.kills(), "dealt", t.dealt(), "taken", t.taken()),
-                Texts.list("totals.falls", "falls", t.downs(), "revives", t.revives()));
+                Texts.list("totals.falls", "falls", t.downs(), "revives", t.revives())));
+        RunRewards.WeeklyStatus w = weeklyStatus(p);
+        if (w != null) {
+            out.add(Texts.list("totals.week-header"));
+            out.add(Texts.list("totals.week-marks", "used", w.marksUsed(), "limit", w.marksLimit()));
+            java.util.LinkedHashSet<String> shown = new java.util.LinkedHashSet<>();
+            gates.all().forEach(g -> shown.add(g.recipe()));
+            shown.addAll(w.runsUsed().keySet());
+            if (!shown.isEmpty()) {
+                net.kyori.adventure.text.Component line = net.kyori.adventure.text.Component.join(
+                        net.kyori.adventure.text.JoinConfiguration.separator(net.kyori.adventure.text.Component.text(", ")),
+                        shown.stream().map(r -> Texts.part("totals.week-run", "mode", modeLabel(r, shown),
+                                "used", w.runsUsed(r), "limit", w.runsLimit())).toList());
+                out.add(Texts.list("totals.week-runs", "runs", line));
+            }
+        }
+        return out;
     }
 
     // ------------------------------------------------------------------ fight hooks
