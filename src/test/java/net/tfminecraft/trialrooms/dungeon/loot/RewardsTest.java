@@ -79,6 +79,7 @@ public class RewardsTest {
     when(sword.effectiveName()).thenReturn(Component.text("Rimebound Sword"));
     when(gem.effectiveName()).thenReturn(Component.text("Glacial Rimestone"));
     when(loot.roll(eq(ann), anyInt(), anyDouble(), any(), any(), any())).thenReturn(new DungeonLoot.Rolled(sword, null));
+    when(loot.gem(any(), anyInt(), anyDouble(), any(), any(), any())).thenReturn(new DungeonLoot.Rolled(gem, null));
     when(loot.gem(anyInt(), anyDouble(), any(), any(), any())).thenReturn(new DungeonLoot.Rolled(gem, null));
   }
 
@@ -87,8 +88,9 @@ public class RewardsTest {
     assertEquals(1.0, rules.chance(Moment.VAULT));
     assertEquals(0.35, rules.chance(Moment.BOSS));
     assertEquals(10, rules.marks(Moment.VAULT));
-    assertEquals(3, rules.weeklyRuns());
-    assertEquals(60, rules.weeklyMarks());
+    assertEquals(4, rules.weeklyRuns());
+    assertEquals(120, rules.weeklyMarks());
+    assertEquals(new RewardRules.Reforge(4, 0.25), rules.reforge());
     assertEquals(Map.of("rare", 30, "epic", 80), rules.prices());
     assertEquals("gemstones.larimar", rules.gemTemplate());
     assertEquals(5, rules.parMarks());
@@ -187,20 +189,22 @@ public class RewardsTest {
   }
 
   @Test
-  void eachDungeonRollsItemsFromThreeRunsAWeekAndMarksAreCapped() {
+  void eachDungeonRollsItemsFromFourRunsAWeekAndMarksAreCapped() {
     DungeonRewards r = rewards(doubles(0.9));
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < 6; i++) {
       r.reward(ann, "d", 1, Moment.VAULT, UUID.randomUUID());
     }
-    verify(lockers, times(3)).file(locker, sword);
-    assertEquals(50, locker.marks());
-    verify(ann, times(2)).sendMessage(Said.starts("You have had this week's gear rolls from this dungeon"));
-    r.reward(ann, "other", 1, Moment.VAULT, UUID.randomUUID());
     verify(lockers, times(4)).file(locker, sword);
-    assertEquals(60, locker.marks(), "the weekly cap");
-    r.reward(ann, "other", 1, Moment.VAULT, UUID.randomUUID());
     assertEquals(60, locker.marks());
-    verify(lockers, times(5)).file(locker, sword); // its second run this week: still an item run
+    verify(ann, times(2)).sendMessage(Said.starts("You have had this week's gear rolls from this dungeon"));
+    for (int i = 0; i < 6; i++) {
+      r.reward(ann, "other", 1, Moment.VAULT, UUID.randomUUID());
+    }
+    verify(lockers, times(8)).file(locker, sword);
+    assertEquals(120, locker.marks(), "the weekly cap");
+    r.reward(ann, "third", 1, Moment.VAULT, UUID.randomUUID());
+    assertEquals(120, locker.marks());
+    verify(lockers, times(9)).file(locker, sword); // its first run this week: still an item run
     // a new week starts the counts over, and a run going on over the turn is judged again
     UUID overTheTurn = UUID.randomUUID();
     r.reward(ann, "other", 1, Moment.ELITE, overTheTurn);
@@ -208,8 +212,8 @@ public class RewardsTest {
     r.reward(ann, "other", 1, Moment.VAULT, overTheTurn);
     assertEquals(1, locker.weekRuns("other"), "counted once in the new week");
     r.reward(ann, "d", 1, Moment.VAULT, UUID.randomUUID());
-    verify(lockers, times(7)).file(locker, sword);
-    assertEquals(80, locker.marks(), "60 last week, 10 from the run over the turn, 10 now");
+    verify(lockers, times(11)).file(locker, sword);
+    assertEquals(140, locker.marks(), "120 last week, 10 from the run over the turn, 10 now");
   }
 
   @Test
@@ -521,20 +525,20 @@ public class RewardsTest {
         java.util.logging.Logger.getLogger("t")).cosmetics(() -> c, cmd -> true).accounts(limits);
     UUID account = UUID.randomUUID();
     when(ann.getUniqueId()).thenReturn(account);
-    for (int i = 0; i < 4; i++) { // four runs, as if on four characters (each counts for its own character)
+    for (int i = 0; i < 5; i++) { // five runs, as if on five characters (each counts for its own character)
       UUID each = UUID.randomUUID();
       locker.lastRun(each.toString(), true);
       r.feat(ann, "d", "hard", "golem", Moment.BOSS, each, List.of("Ann"));
       r.feat(ann, "d", "hard", "golem", Moment.BOSS, each, List.of("Ann")); // (the same run asks again)
     }
-    verify(lockers, times(6)).owe(eq(locker), any()); // 3 runs x 2 asks: the fourth run rolls none
+    verify(lockers, times(8)).owe(eq(locker), any()); // 4 runs x 2 asks: the fifth run rolls none
     // without reward rules there is no weekly number to count against: no limit
     DungeonRewards loose = new DungeonRewards(loot, lockers, () -> null, doubles(0.0), now::get, ZoneId.of("UTC"),
         () -> null, java.util.logging.Logger.getLogger("t")).cosmetics(() -> c, cmd -> true).accounts(limits);
     UUID fifth = UUID.randomUUID();
     locker.lastRun(fifth.toString(), true);
     loose.feat(ann, "d", "hard", "golem", Moment.BOSS, fifth, List.of("Ann"));
-    verify(lockers, times(7)).owe(eq(locker), any());
+    verify(lockers, times(9)).owe(eq(locker), any());
   }
 
   @Test
@@ -598,18 +602,18 @@ public class RewardsTest {
     r.deliver(ann, again, "delve", 1, run, 1, false);
     assertEquals(1, locker.weekRuns("delve"));
     // this week's runs used up: a new run finds marks only, and hears so once
-    locker.weekRun("delve", 3);
+    locker.weekRun("delve", 4);
     UUID run2 = UUID.randomUUID();
     RunRewards.Find marks = r.find(ann, "delve", 1, Moment.ELITE, run2, 1);
     assertEquals("2 dungeon marks", marks.label());
     assertFalse(marks.counts());
     r.find(ann, "delve", 1, Moment.ELITE, run2, 1);
     verify(ann, times(1)).sendMessage(Said.starts("You have had this week's gear rolls from this dungeon"));
-    assertEquals(3, locker.weekRuns("delve"));
+    assertEquals(4, locker.weekRuns("delve"));
     assertEquals(run2.toString(), locker.lastRun());
     assertFalse(locker.lastRunRewarded());
     // the weekly mark cap holds at hand-over; a find staff give back skips it
-    locker.weekMarks(60);
+    locker.weekMarks(120);
     clearInvocations(ann);
     r.deliver(ann, marks, "delve", 1, run2, 1, false);
     verify(ann, never()).sendMessage(Said.starts("+"));
@@ -762,19 +766,19 @@ public class RewardsTest {
     locker.weekRun("delve", 2);
     var fresh = r.weeklyStatus(ann);
     assertEquals(0, fresh.marksUsed());
-    assertEquals(60, fresh.marksLimit());
-    assertEquals(3, fresh.runsLimit());
+    assertEquals(120, fresh.marksLimit());
+    assertEquals(4, fresh.runsLimit());
     assertEquals(0, fresh.runsUsed("delve"));
-    assertEquals(new net.tfminecraft.trialrooms.dungeon.locker.LockerExtras.WeeklyMarks(0, 60), r.weeklyMarks(ann));
+    assertEquals(new net.tfminecraft.trialrooms.dungeon.locker.LockerExtras.WeeklyMarks(0, 120), r.weeklyMarks(ann));
 
     // same week: returns current counters
     String thisWeek = DungeonRewards.week(now.get(), ZoneId.of("UTC"));
     locker.newWeek(thisWeek);
-    locker.weekMarks(55);
-    locker.weekRun("delve", 3);
-    assertEquals(55, r.weeklyStatus(ann).marksUsed());
-    assertEquals(3, r.weeklyStatus(ann).runsUsed("delve"));
-    assertEquals(new net.tfminecraft.trialrooms.dungeon.locker.LockerExtras.WeeklyMarks(55, 60), r.weeklyMarks(ann));
+    locker.weekMarks(115);
+    locker.weekRun("delve", 4);
+    assertEquals(115, r.weeklyStatus(ann).marksUsed());
+    assertEquals(4, r.weeklyStatus(ann).runsUsed("delve"));
+    assertEquals(new net.tfminecraft.trialrooms.dungeon.locker.LockerExtras.WeeklyMarks(115, 120), r.weeklyMarks(ann));
 
     // null when rules or locker missing
     assertNull(new DungeonRewards(loot, lockers, () -> null, doubles(0.9), now::get, ZoneId.of("UTC")).weeklyStatus(ann));
@@ -783,47 +787,47 @@ public class RewardsTest {
 
     // banking find clamps to weeklyMarks - weekMarks - heldMarks and notifies once per run (provisional wording)
     UUID runA = UUID.randomUUID();
-    RunRewards.Find f1 = r.find(ann, "delve", 1, Moment.ELITE, runA, 1, 3); // 60 - 55 - 3 = 2 remaining, raw = 2 -> hits cap
+    RunRewards.Find f1 = r.find(ann, "delve", 1, Moment.ELITE, runA, 1, 3); // 120 - 115 - 3 = 2 remaining, raw = 2 -> hits cap
     assertNotNull(f1);
     assertEquals(2, f1.marks());
     verify(ann).sendMessage(Said.starts("You have had this week's gear rolls from this dungeon"));
-    verify(ann, times(1)).sendMessage(Said.starts("Your finds this run reach this week's limit of 60 dungeon marks"));
+    verify(ann, times(1)).sendMessage(Said.starts("Your finds this run reach this week's limit of 120 dungeon marks"));
 
     // subsequent find in same run with 5 heldMarks -> 0 remaining, returns null and does not re-notify
     assertNull(r.find(ann, "delve", 1, Moment.ELITE, runA, 1, 5));
-    verify(ann, times(1)).sendMessage(Said.starts("Your finds this run reach this week's limit of 60 dungeon marks"));
+    verify(ann, times(1)).sendMessage(Said.starts("Your finds this run reach this week's limit of 120 dungeon marks"));
 
     // banking run when weekMarks is already at cap (rolls still open) -> credited cap wording
-    locker.weekMarks(60);
+    locker.weekMarks(120);
     clearInvocations(ann);
     UUID runAtCap = UUID.randomUUID();
     r.find(ann, "other", 1, Moment.ELITE, runAtCap, 1, 0);
-    verify(ann, times(1)).sendMessage(Said.starts("You have reached this week's limit of 60 dungeon marks"));
+    verify(ann, times(1)).sendMessage(Said.starts("You have reached this week's limit of 120 dungeon marks"));
 
     // new banking run when BOTH gear rolls and marks are already capped -> loot.week-all-done, no duplicate marks-capped
-    locker.weekMarks(60);
+    locker.weekMarks(120);
     clearInvocations(ann);
     UUID runB = UUID.randomUUID();
     assertNull(r.find(ann, "delve", 1, Moment.ELITE, runB, 1, 0));
     verify(ann, times(1)).sendMessage(Said.starts("You have reached this week's gear rolls and marks limits here"));
-    verify(ann, never()).sendMessage(Said.starts("You have reached this week's limit of 60 dungeon marks"));
+    verify(ann, never()).sendMessage(Said.starts("You have reached this week's limit of 120 dungeon marks"));
 
     // direct reward() when BOTH gear rolls and marks are already capped -> loot.week-all-done, no duplicate marks-capped
     clearInvocations(ann);
     UUID runC = UUID.randomUUID();
     r.reward(ann, "delve", 1, Moment.ELITE, runC);
     verify(ann, times(1)).sendMessage(Said.starts("You have reached this week's gear rolls and marks limits here"));
-    verify(ann, never()).sendMessage(Said.starts("You have reached this week's limit of 60 dungeon marks"));
+    verify(ann, never()).sendMessage(Said.starts("You have reached this week's limit of 120 dungeon marks"));
 
     // direct reward() when hitting marks cap mid-run (rolls still open) -> marks-capped once
-    locker.weekMarks(58);
+    locker.weekMarks(118);
     clearInvocations(ann);
     UUID runD = UUID.randomUUID();
     r.reward(ann, "other", 1, Moment.BOSS, runD); // raw 5, remaining 2 -> pays 2 and notifies once
-    assertEquals(60, locker.weekMarks());
-    verify(ann, times(1)).sendMessage(Said.starts("You have reached this week's limit of 60 dungeon marks"));
+    assertEquals(120, locker.weekMarks());
+    verify(ann, times(1)).sendMessage(Said.starts("You have reached this week's limit of 120 dungeon marks"));
     r.reward(ann, "other", 1, Moment.ELITE, runD); // 0 remaining -> no second notice
-    verify(ann, times(1)).sendMessage(Said.starts("You have reached this week's limit of 60 dungeon marks"));
+    verify(ann, times(1)).sendMessage(Said.starts("You have reached this week's limit of 120 dungeon marks"));
 
     // RunRewards and LockerExtras default methods
     RunRewards minimal = (p, rec, t, m, id) -> {};

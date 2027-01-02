@@ -4,7 +4,9 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.IsoFields;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -17,8 +19,11 @@ import org.bukkit.inventory.ItemStack;
 
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.tfminecraft.trialrooms.Texts;
+import net.tfminecraft.trialrooms.dungeon.gear.GearSet;
+import net.tfminecraft.trialrooms.dungeon.gear.GearTags;
 import net.tfminecraft.trialrooms.dungeon.locker.Locker;
 import net.tfminecraft.trialrooms.dungeon.locker.LockerExtras;
+import net.tfminecraft.trialrooms.dungeon.locker.LockerMenu;
 import net.tfminecraft.trialrooms.dungeon.locker.LockerService;
 import net.tfminecraft.trialrooms.dungeon.run.RunRewards;
 import net.tfminecraft.tlibs.feedback.Message;
@@ -572,7 +577,7 @@ public final class DungeonRewards implements RunRewards, LockerExtras {
         boolean gem = rng.nextDouble() < r.gemChance();
         DungeonLoot.Rolled item = gem ? null : loot.roll(p, tier, luck, null, null, dungeon);
         if (item == null || item.item() == null) {
-            item = loot.gem(tier, luck, null, r.gemPool(), r.gemTemplate());
+            item = loot.gem(p, tier, luck, null, r.gemPool(), r.gemTemplate());
             gem = true;
         }
         return valued(item.item(), r, loot.power(tier), item.rarity(), gem);
@@ -697,11 +702,13 @@ public final class DungeonRewards implements RunRewards, LockerExtras {
         if (l.wornSlots().containsValue(item)) {
             return Texts.error("trade.worn");
         }
-        LootForge.Socketed s = loot.socket(p, lockers.show(l, item), lockers.show(l, gem));
+        ItemStack host = lockers.show(l, item);
+        LootForge.Socketed s = loot.socket(p, host, lockers.show(l, gem));
         switch (s.result()) {
             case DONE -> {
-                // (MMOItems rebuilds the item: its value comes along)
-                lockers.replace(l, item, valued(s.item(), value(lockers.show(l, item))));
+                // (MMOItems rebuilds the item: its value and rarity/tier tags come along)
+                LootTags.copy(host, s.item());
+                lockers.replace(l, item, valued(s.item(), value(host)));
                 l.remove(gem);
                 lockers.saveLocker(p, l);
                 return Texts.success("socket.done");
@@ -715,5 +722,117 @@ public final class DungeonRewards implements RunRewards, LockerExtras {
                 return Texts.error("socket.no-fit");
             }
         }
+    }
+
+    // ---- 4-to-1 gear & gem reforge
+
+    private record SlotRef(int loadout, int slot, String id) {
+    }
+
+    @Override
+    public ReforgeInfo reforgeInfo() {
+        RewardRules r = rules.get();
+        return r != null && r.reforge().enabled() && loot.kit() != null
+                ? new ReforgeInfo(r.reforge().count(), r.reforge().upgradeChance())
+                : null;
+    }
+
+    /** Whether an item is a dungeon gem (test hook; delegates to {@link LockerMenu#gem}). */
+    static java.util.function.Predicate<ItemStack> isGem = LockerMenu::gem;
+
+    @Override
+    public ReforgeTag reforgeTag(ItemStack item) {
+        LootKit k = loot.kit();
+        LootTags.Info info = LootTags.read(item, k);
+        if (info == null) {
+            return null;
+        }
+        LootKit.Rarity rarity = k.rarity(info.rarity());
+        return new ReforgeTag(isGem.test(item), rarity.id(), rarity.name(), info.tier());
+    }
+
+    @Override
+    public ReforgeResult reforge(Player p, List<String> ids, String targetBaseId) {
+        RewardRules r = rules.get();
+        LootKit k = loot.kit();
+        Locker l = lockers.locker(p);
+        if (r == null || !r.reforge().enabled() || k == null || l == null) {
+            return new ReforgeResult(false, Texts.error("reforge.unavailable"));
+        }
+        int need = r.reforge().count();
+        if (ids == null || ids.size() != need || new LinkedHashSet<>(ids).size() != need) {
+            return new ReforgeResult(false, Texts.error("reforge.wrong-count", "count", need));
+        }
+        ReforgeTag first = null;
+        int minTier = Integer.MAX_VALUE;
+        List<String> dungeons = new ArrayList<>();
+        for (String id : ids) {
+            if (l.item(id) == null) {
+                return new ReforgeResult(false, Texts.error("reforge.gone"));
+            }
+            if (l.wornSlots().containsValue(id)) {
+                return new ReforgeResult(false, Texts.error("trade.worn"));
+            }
+            ItemStack item = lockers.show(l, id);
+            ReforgeTag tag = reforgeTag(item);
+            if (tag == null) {
+                return new ReforgeResult(false, Texts.error("reforge.not-eligible"));
+            }
+            if (first == null) {
+                first = tag;
+            } else if (tag.gem() != first.gem() || !tag.rarityId().equals(first.rarityId())) {
+                return new ReforgeResult(false, Texts.error("reforge.mismatch"));
+            }
+            minTier = Math.min(minTier, tag.tier());
+            if (!tag.gem()) {
+                GearTags.Piece piece = GearTags.read(item);
+                GearSet set = piece == null ? null : k.sets().get(piece.set());
+                if (set != null) {
+                    dungeons.addAll(set.dungeons());
+                }
+            }
+        }
+        boolean isGem = first.gem();
+        if (!isGem && (targetBaseId == null
+                || loot.usable(p).stream().noneMatch(b -> b.id().equalsIgnoreCase(targetBaseId)))) {
+            return new ReforgeResult(false, Texts.error("reforge.bad-target"));
+        }
+        LootKit.Rarity inRarity = k.rarity(first.rarityId());
+        int idx = k.rarities().indexOf(inRarity);
+        boolean upgraded = idx + 1 < k.rarities().size() && rng.nextDouble() < r.reforge().upgradeChance();
+        LootKit.Rarity outRarity = upgraded ? k.rarities().get(idx + 1) : inRarity;
+        DungeonLoot.Rolled rolled;
+        if (isGem) {
+            rolled = loot.gem(p, minTier, 0, outRarity.id(), r.gemPool(), r.gemTemplate());
+        } else {
+            String dungeon = dungeons.isEmpty() ? null : dungeons.get(rng.nextInt(dungeons.size()));
+            rolled = loot.roll(p, minTier, 0, outRarity.id(), targetBaseId, dungeon);
+        }
+        if (rolled.item() == null) {
+            return new ReforgeResult(false, Texts.error("shop.problem", "problem", rolled.problem()));
+        }
+        ItemStack result = valued(rolled.item(), r, loot.power(minTier), rolled.rarity(), isGem);
+        Map<String, byte[]> savedItems = new LinkedHashMap<>();
+        ids.forEach(id -> savedItems.put(id, l.item(id)));
+        List<SlotRef> savedSlots = new ArrayList<>();
+        for (int i = 0; i < Locker.LOADOUTS; i++) {
+            for (Map.Entry<Integer, String> e : l.loadout(i).entrySet()) {
+                if (savedItems.containsKey(e.getValue())) {
+                    savedSlots.add(new SlotRef(i, e.getKey(), e.getValue()));
+                }
+            }
+        }
+        ids.forEach(l::remove);
+        String newId = lockers.file(l, result);
+        if (!lockers.saveLocker(p, l)) {
+            l.remove(newId);
+            savedItems.forEach(l::put);
+            savedSlots.forEach(ref -> l.restoreSlot(ref.loadout(), ref.slot(), ref.id()));
+            return new ReforgeResult(false, Texts.error("loadout.not-saved"));
+        }
+        Message msg = upgraded
+                ? Texts.success("reforge.done-upgraded", "item", result.effectiveName(), "rarity", outRarity.name())
+                : Texts.success("reforge.done", "item", result.effectiveName());
+        return new ReforgeResult(true, msg);
     }
 }

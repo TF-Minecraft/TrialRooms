@@ -325,6 +325,18 @@ socket:
   broke: "The gem broke. <text>The item is unharmed."
   no-fit: "It doesn't fit: <text>the item needs a free dungeon gem socket."
 
+# Reforging gear and gems.
+reforge:
+  unavailable: "Reforging is not available right now."
+  wrong-count: "Pick <val>{count}</val> distinct items of the same kind and rarity to reforge."
+  gone: "One of those items is no longer in your locker."
+  not-eligible: "That item cannot be reforged."
+  mismatch: "All items must be the same kind (gear or Delvestone) and rarity."
+  bad-target: "Your class cannot use that target item."
+  full: "You already picked <val>{count}</val> items. Remove one or confirm."
+  done: "Reforged {item} into your dungeon locker."
+  done-upgraded: "Reforged {item} — upgraded to <accent>{rarity}</accent>!"
+
 # Set bonuses.
 gear:
   none: "No set bonuses: wear dungeon gear in a dungeon."
@@ -425,18 +437,20 @@ menu:
   locker:
     title: "Dungeon locker"
     shop: |-
-      <accent>Mark shop</accent>
+      <accent>Mark shop and Reforge</accent>
       Your marks: <val>{marks}</val>
       Buy the dungeon item you want.
 
-      <hint>Click to open
+      <hint>Click:</hint> open Mark shop
+      <hint>Shift-click:</hint> open Reforge
     shop-weekly: |-
-      <accent>Mark shop</accent>
+      <accent>Mark shop and Reforge</accent>
       Your marks: <val>{marks}</val>
       This week: <val>{used}/{limit}</val> marks (resets Monday)
       Buy the dungeon item you want.
 
-      <hint>Click to open
+      <hint>Click:</hint> open Mark shop
+      <hint>Shift-click:</hint> open Reforge
     loadout: |-
       <accent>Loadout {loadout}</accent>
       Items: <val>{items}</val>
@@ -460,6 +474,7 @@ menu:
       <hint>Filled slot:</hint> empty it
       <hint>Gem, then item:</hint> socket it
       <hint>Gun, then shift-click a gun:</hint> trade parts
+      <hint>Shift-click Mark shop:</hint> reforge 4 items into 1
 
       One item can be in several loadouts.
       Leaving a dungeon always gives
@@ -483,6 +498,49 @@ menu:
     offer: "<accent>{item}"
     price: "<hint>Click:</hint> <val>{rarity}</val> for <val>{marks}</val> marks"
     price-second: "<hint>Shift-click:</hint> <val>{rarity}</val> for <val>{marks}</val> marks"
+    reforge: |-
+      <accent>Reforge ({count}-to-1)</accent>
+      Combine <val>{count}</val> dungeon items or Delvestones
+      of the same rarity into a new piece.
+      <val>{chance}%</val> chance to step up a rarity.
+
+      <hint>Click to open
+  reforge:
+    slot: |-
+      <accent>Reforge slot {number}</accent>
+      <muted>Click an item below to pick it
+    info: |-
+      <accent>Reforge ({picked}/{count})</accent>
+      Pick <val>{count}</val> items or Delvestones of the
+      same rarity from your locker below.
+      Output tier is the lowest input tier.
+      <val>{chance}%</val> chance to upgrade rarity.
+    confirm-gear: |-
+      <success>Choose target item</success>
+      Reforge these <val>{count}</val> pieces into
+      an item of your choice.
+      <val>{chance}%</val> chance to upgrade rarity.
+
+      <hint>Click to pick your target item
+    confirm-gem: |-
+      <success>Reforge Delvestone</success>
+      Combine these <val>{count}</val> Delvestones into
+      a new Delvestone for your class.
+      <val>{chance}%</val> chance to upgrade rarity.
+
+      <hint>Click to reforge
+    clear: |-
+      <error>Clear selection</error>
+      <hint>Click to empty picked slots
+    back: "<accent>Back to reforge selection"
+    summary: |-
+      <accent>Pick your target item</accent>
+      Reforging <val>{count}</val> <val>{rarity}</val> pieces
+      Output tier: <val>{tier}</val>
+      Upgrade chance: <val>{chance}%</val>
+    target: |-
+      <accent>{item}</accent>
+      <hint>Click to reforge into this item
   trade:
     help: |-
       <accent>Trade gun parts</accent>

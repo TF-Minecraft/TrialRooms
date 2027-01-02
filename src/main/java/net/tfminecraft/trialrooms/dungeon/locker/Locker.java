@@ -425,8 +425,8 @@ public final class Locker {
         displaced.putAll(own);
     }
 
-    /** Restores one saved loadout slot as it was, without the checks (for the store). */
-    void restoreSlot(int loadout, int slot, String id) {
+    /** Restores one saved loadout slot as it was, without the checks (for the store and rollbacks). */
+    public void restoreSlot(int loadout, int slot, String id) {
         loadouts.get(loadout).put(slot, id);
     }
 }
