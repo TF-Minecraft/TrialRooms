@@ -35,6 +35,11 @@ public final class DungeonLoot {
         return k == null ? 1 : k.tier(tier).power();
     }
 
+    /** Current loot kit, or null when loot is off. */
+    LootKit kit() {
+        return kit.get();
+    }
+
     /** Where a base's item comes from: its template, starting stats and the stats it owns. */
     private record Source(String template, Map<String, Double> stats, Set<String> managed) {
     }
@@ -116,7 +121,7 @@ public final class DungeonLoot {
             return new Rolled(null, "There is no rarity " + rarityId + ".");
         }
         Map<String, Optional<Source>> sources = new HashMap<>();
-        String cls = forge.playerClass(p);
+        String cls = MmoLootForge.cleanClass(forge.playerClass(p));
         Base base;
         if (baseId != null) {
             base = k.base(baseId);
@@ -135,7 +140,7 @@ public final class DungeonLoot {
         } else {
             Source s = source(k, base, sources).orElseThrow();
             item = forge.make(LootRoller.plan(k, base, s.stats(), tier, rarity,
-                    LootRoller.set(k, rarity, dungeon, rng), rng), s.template(), s.managed(), k.socket());
+                    LootRoller.set(k, rarity, dungeon, rng), cls, rng), s.template(), s.managed(), k.socket());
         }
         return item == null ? new Rolled(null, "The item " + base.id() + " could not be built.")
                 : new Rolled(item, null, rarity.id());
@@ -148,6 +153,11 @@ public final class DungeonLoot {
 
     /** A dungeon gem rolled with extra luck for its rarity (a run under par). */
     public Rolled gem(int tier, double luck, String rarityId, String pool, String template) {
+        return gem((Player) null, tier, luck, rarityId, pool, template);
+    }
+
+    /** A dungeon gem rolled for a player (respecting their class's allowed damage stats). */
+    public Rolled gem(Player p, int tier, double luck, String rarityId, String pool, String template) {
         LootKit k = kit.get();
         if (k == null) {
             return new Rolled(null, "Dungeon loot is off: loot.yml has problems (see /tr dungeon reload).");
@@ -156,7 +166,8 @@ public final class DungeonLoot {
         if (rarity == null) {
             return new Rolled(null, "There is no rarity " + rarityId + ".");
         }
-        ItemStack gem = forge.makeGem(LootRoller.gem(k, pool, tier, rarity, rng), template, k.socket());
+        String cls = p == null ? null : MmoLootForge.cleanClass(forge.playerClass(p));
+        ItemStack gem = forge.makeGem(LootRoller.gem(k, pool, tier, rarity, cls, rng), template, k.socket());
         return gem == null ? new Rolled(null, "The gem template " + template + " is missing.")
                 : new Rolled(gem, null, rarity.id());
     }
@@ -168,7 +179,7 @@ public final class DungeonLoot {
             return List.of();
         }
         Map<String, Optional<Source>> sources = new HashMap<>();
-        String cls = forge.playerClass(p);
+        String cls = MmoLootForge.cleanClass(forge.playerClass(p));
         return k.bases().stream().filter(b -> usable(k, b, cls, sources)).toList();
     }
 
@@ -216,6 +227,8 @@ public final class DungeonLoot {
         } else {
             classes = source(k, b, cache).map(s -> forge.classes(s.template())).orElse(null);
         }
-        return classes != null && (classes.isEmpty() || cls != null && classes.stream().anyMatch(cls::equalsIgnoreCase));
+        String clean = MmoLootForge.cleanClass(cls);
+        return classes != null && (classes.isEmpty() || clean != null
+                && classes.stream().map(MmoLootForge::cleanClass).anyMatch(c -> c != null && c.equalsIgnoreCase(clean)));
     }
 }

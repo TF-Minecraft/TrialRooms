@@ -179,6 +179,7 @@ public final class GunLoot implements WeaponMaker {
         lines.forEach(l -> lore.add(Component.text(l, NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false)));
         meta.lore(lore);
         gun.setItemMeta(meta);
+        LootTags.write(gun, roll.rarity(), roll.tier());
         if (main != null) {
             GearTags.write(gun, new GearTags.Piece(main.set().id(), GearSet.Kind.WEAPON, power, main.share()));
         }

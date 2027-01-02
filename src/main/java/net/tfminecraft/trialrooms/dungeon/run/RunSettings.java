@@ -7,6 +7,8 @@ import java.util.stream.Collectors;
 
 import org.bukkit.configuration.ConfigurationSection;
 
+import net.tfminecraft.trialrooms.dungeon.loot.MmoLootForge;
+
 /**
  * Server-wide dungeon run settings from {@code dungeons/settings.yml}.
  *
@@ -33,15 +35,31 @@ import org.bukkit.configuration.ConfigurationSection;
  *                           health scaled past it is made up as damage reduction
  * @param open               whether players can enter through the gates; closed, runs under way go on and lockers,
  *                           refunds and staff runs keep working
+ * @param minLevel           minimum RPG level required to enter through a dungeon gate (0 = no level check)
+ * @param blockedClasses     unclassed/base class names blocked from entering through a dungeon gate
  */
 public record RunSettings(int maxRuns, int countdownSeconds, int bossCountdownSeconds, int bleedOutSeconds,
         int reviveSeconds, double reviveRadius, double gateRadius, int graceSeconds, int finishSeconds,
         List<String> blockedCommands, int holdSeconds, Set<String> harmfulAuras, Set<String> helpfulAuras,
         int selfReviveSeconds, int aloneBleedOutSeconds, int hintSeconds, int lobbySeconds, double maxHealth,
-        boolean open) {
+        boolean open, int minLevel, Set<String> blockedClasses) {
 
     /** The server's usual limit (spigot.yml on Main and Dev). */
     static final double DEFAULT_MAX_HEALTH = 2048;
+    static final int DEFAULT_MIN_LEVEL = 2;
+    static final List<String> DEFAULT_BLOCKED_CLASSES = List.of("Default", "Human", "Test", "Warrior", "Archer",
+            "Mage", "Bard", "Guardian", "Paladin");
+
+    public RunSettings(int maxRuns, int countdownSeconds, int bossCountdownSeconds, int bleedOutSeconds,
+            int reviveSeconds, double reviveRadius, double gateRadius, int graceSeconds, int finishSeconds,
+            List<String> blockedCommands, int holdSeconds, Set<String> harmfulAuras, Set<String> helpfulAuras,
+            int selfReviveSeconds, int aloneBleedOutSeconds, int hintSeconds, int lobbySeconds, double maxHealth,
+            boolean open) {
+        this(maxRuns, countdownSeconds, bossCountdownSeconds, bleedOutSeconds, reviveSeconds, reviveRadius, gateRadius,
+                graceSeconds, finishSeconds, blockedCommands, holdSeconds, harmfulAuras, helpfulAuras, selfReviveSeconds,
+                aloneBleedOutSeconds, hintSeconds, lobbySeconds, maxHealth, open, DEFAULT_MIN_LEVEL,
+                Set.copyOf(DEFAULT_BLOCKED_CLASSES));
+    }
 
     public RunSettings(int maxRuns, int countdownSeconds, int bossCountdownSeconds, int bleedOutSeconds,
             int reviveSeconds, double reviveRadius, double gateRadius, int graceSeconds, int finishSeconds,
@@ -78,6 +96,7 @@ public record RunSettings(int maxRuns, int countdownSeconds, int bossCountdownSe
         blockedCommands = blockedCommands.stream().map(s -> s.toLowerCase(Locale.ROOT)).toList();
         harmfulAuras = lower(harmfulAuras);
         helpfulAuras = lower(helpfulAuras);
+        blockedClasses = lower(blockedClasses);
     }
 
     private static Set<String> lower(Set<String> names) {
@@ -95,6 +114,7 @@ public record RunSettings(int maxRuns, int countdownSeconds, int bossCountdownSe
         List<String> blocked = s.isList("blocked-commands") ? s.getStringList("blocked-commands") : d.blockedCommands();
         List<String> harmful = s.isList("harmful-auras") ? s.getStringList("harmful-auras") : DEFAULT_HARMFUL;
         List<String> helpful = s.isList("helpful-auras") ? s.getStringList("helpful-auras") : DEFAULT_HELPFUL;
+        List<String> blockedCls = s.isList("blocked-classes") ? s.getStringList("blocked-classes") : DEFAULT_BLOCKED_CLASSES;
         return new RunSettings(Math.max(1, s.getInt("max-runs", d.maxRuns())),
                 Math.max(0, s.getInt("countdown-seconds", d.countdownSeconds())),
                 Math.max(0, s.getInt("boss-countdown-seconds", d.bossCountdownSeconds())),
@@ -108,7 +128,14 @@ public record RunSettings(int maxRuns, int countdownSeconds, int bossCountdownSe
                 Math.max(1, s.getInt("self-revive-seconds", d.selfReviveSeconds())),
                 Math.max(1, s.getInt("alone-bleed-out-seconds", d.aloneBleedOutSeconds())),
                 Math.max(10, s.getInt("hint-seconds", d.hintSeconds())), lobby(s.getInt("lobby-seconds", DEFAULT_LOBBY)),
-                Math.max(1, s.getDouble("max-health", DEFAULT_MAX_HEALTH)), s.getBoolean("open", false));
+                Math.max(1, s.getDouble("max-health", DEFAULT_MAX_HEALTH)), s.getBoolean("open", false),
+                Math.max(0, s.getInt("min-level", DEFAULT_MIN_LEVEL)), Set.copyOf(blockedCls));
+    }
+
+    /** Whether a raw class name (possibly coloured, null, or blank) is blocked from entering gates. */
+    public boolean classBlocked(String rawClass) {
+        String clean = MmoLootForge.cleanClass(rawClass);
+        return clean == null || blockedClasses.contains(clean.toLowerCase(Locale.ROOT));
     }
 
     /** 0 or less: no lobby; otherwise at least 10 seconds. */

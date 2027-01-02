@@ -39,6 +39,7 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
     static final int OWN = 5;
     static final int SHOP = 7;
     static final int BACK = 0;
+    static final int SHOP_REFORGE = 8;
     static final int OFFERS = 9;
     static final int OWN_GUN = 20;
     static final int OTHER_GUN = 24;
@@ -47,6 +48,13 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
     static final int NEXT = 6;
     static final int STASH = 27;
     static final int PAGE = 27;
+    static final int REFORGE_PREV = 1;
+    static final int REFORGE_PICKS = 2;
+    static final int REFORGE_NEXT = 6;
+    static final int REFORGE_CONFIRM = 7;
+    static final int REFORGE_CLEAR = 8;
+    static final int REFORGE_STASH = 18;
+    static final int REFORGE_PAGE = 36;
     /** Menu slot to inventory slot for a loadout's slots. */
     static final Map<Integer, Integer> LOADOUT_SLOTS = Map.ofEntries(Map.entry(9, 39), Map.entry(10, 38),
             Map.entry(11, 37), Map.entry(12, 36), Map.entry(13, 40), Map.entry(14, 9), Map.entry(15, 10),
@@ -63,6 +71,10 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
     private final Inventory inventory;
     private final LockerExtras extras;
     private boolean shopping;
+    private boolean reforging;
+    private boolean reforgePickingTarget;
+    private int reforgePage;
+    private final List<String> reforgePicks = new ArrayList<>();
     private List<LockerExtras.Offer> offers = List.of();
     private int loadout;
     private int page;
@@ -104,6 +116,18 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
         return shopping;
     }
 
+    boolean reforging() {
+        return reforging;
+    }
+
+    boolean reforgePickingTarget() {
+        return reforgePickingTarget;
+    }
+
+    List<String> reforgePicks() {
+        return List.copyOf(reforgePicks);
+    }
+
     @Override
     public Inventory getInventory() {
         return inventory;
@@ -140,6 +164,10 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
         }
         if (shopping) {
             renderShop(l);
+            return;
+        }
+        if (reforging) {
+            renderReforge(l);
             return;
         }
         if (trading != null) {
@@ -195,6 +223,11 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
         inventory.setItem(4, wm == null
                 ? button(markIcon(), false, "menu.shop.marks", "marks", l.marks())
                 : button(markIcon(), false, "menu.shop.marks-weekly", "marks", l.marks(), "used", wm.used(), "limit", wm.limit()));
+        LockerExtras.ReforgeInfo rf = extras.reforgeInfo();
+        if (rf != null) {
+            inventory.setItem(SHOP_REFORGE, button(new ItemStack(Material.ANVIL), false, "menu.shop.reforge",
+                    "count", rf.count(), "chance", (int) Math.round(rf.upgradeChance() * 100)));
+        }
         int fit = Math.min(offers.size(), 54 - OFFERS);
         for (int i = 0; i < fit; i++) {
             LockerExtras.Offer o = offers.get(i);
@@ -214,6 +247,11 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
             shopping = false;
             return;
         }
+        if (slot == SHOP_REFORGE && extras.reforgeInfo() != null) {
+            shopping = false;
+            openReforge();
+            return;
+        }
         int at = slot - OFFERS;
         if (at < 0 || at >= offers.size()) {
             return;
@@ -224,6 +262,178 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
         if (pick < rarities.size()) {
             extras.buy(player, o.id(), rarities.get(pick)).send(player);
         }
+    }
+
+    private void openReforge() {
+        selected = null;
+        trading = null;
+        reforging = true;
+        reforgePickingTarget = false;
+        reforgePage = 0;
+        reforgePicks.clear();
+    }
+
+    private void pruneReforgePicks(Locker l) {
+        reforgePicks.removeIf(id -> l.item(id) == null || l.wornSlots().containsValue(id)
+                || extras.reforgeTag(service.show(l, id)) == null);
+    }
+
+    private void renderReforge(Locker l) {
+        LockerExtras.ReforgeInfo info = extras.reforgeInfo();
+        if (info == null) {
+            reforging = false;
+            render();
+            return;
+        }
+        pruneReforgePicks(l);
+        if (reforgePickingTarget && reforgePicks.size() != info.count()) {
+            reforgePickingTarget = false;
+        }
+        if (reforgePickingTarget) {
+            renderReforgeTarget(l, info);
+            return;
+        }
+        inventory.setItem(BACK, button(new ItemStack(Material.ARROW), false, "menu.locker.back"));
+        int showSlots = Math.min(info.count(), 4);
+        for (int i = 0; i < showSlots; i++) {
+            inventory.setItem(REFORGE_PICKS + i, i < reforgePicks.size()
+                    ? service.show(l, reforgePicks.get(i))
+                    : button(new ItemStack(Material.GRAY_STAINED_GLASS_PANE), false, "menu.reforge.slot", "number", i + 1));
+        }
+        int chance = (int) Math.round(info.upgradeChance() * 100);
+        if (reforgePicks.size() == info.count()) {
+            boolean gem = extras.reforgeTag(service.show(l, reforgePicks.getFirst())).gem();
+            inventory.setItem(REFORGE_CONFIRM, button(new ItemStack(Material.ANVIL), true,
+                    gem ? "menu.reforge.confirm-gem" : "menu.reforge.confirm-gear", "count", info.count(), "chance", chance));
+        } else {
+            inventory.setItem(REFORGE_CONFIRM, button(new ItemStack(Material.ANVIL), false, "menu.reforge.info",
+                    "picked", reforgePicks.size(), "count", info.count(), "chance", chance));
+        }
+        if (!reforgePicks.isEmpty()) {
+            inventory.setItem(REFORGE_CLEAR, button(new ItemStack(Material.BARRIER), false, "menu.reforge.clear"));
+        }
+        List<String> ids = new ArrayList<>(l.items().keySet());
+        int pages = Math.max(1, (ids.size() + REFORGE_PAGE - 1) / REFORGE_PAGE);
+        reforgePage = Math.min(reforgePage, pages - 1);
+        if (reforgePage > 0) {
+            inventory.setItem(REFORGE_PREV, button(new ItemStack(Material.ARROW), false, "menu.previous-page"));
+        }
+        if (reforgePage < pages - 1) {
+            inventory.setItem(REFORGE_NEXT, button(new ItemStack(Material.ARROW), false, "menu.next-page"));
+        }
+        for (int i = 0; i < REFORGE_PAGE && reforgePage * REFORGE_PAGE + i < ids.size(); i++) {
+            String id = ids.get(reforgePage * REFORGE_PAGE + i);
+            ItemStack shown = service.show(l, id);
+            if (reforgePicks.contains(id)) {
+                ItemMeta meta = shown.getItemMeta();
+                meta.setEnchantmentGlintOverride(true);
+                shown.setItemMeta(meta);
+            }
+            inventory.setItem(REFORGE_STASH + i, shown);
+        }
+    }
+
+    private void renderReforgeTarget(Locker l, LockerExtras.ReforgeInfo info) {
+        offers = extras.reforgeTargets(player);
+        inventory.setItem(BACK, button(new ItemStack(Material.ARROW), false, "menu.reforge.back"));
+        int minTier = Integer.MAX_VALUE;
+        String rarityName = "";
+        for (String id : reforgePicks) {
+            LockerExtras.ReforgeTag tag = extras.reforgeTag(service.show(l, id));
+            minTier = Math.min(minTier, tag.tier());
+            rarityName = tag.rarityName();
+        }
+        inventory.setItem(4, button(new ItemStack(Material.ANVIL), true, "menu.reforge.summary",
+                "count", info.count(), "rarity", rarityName, "tier", minTier,
+                "chance", (int) Math.round(info.upgradeChance() * 100)));
+        int fit = Math.min(offers.size(), 54 - OFFERS);
+        for (int i = 0; i < fit; i++) {
+            LockerExtras.Offer o = offers.get(i);
+            inventory.setItem(OFFERS + i, Texts.icon(new ItemStack(o.icon()), Texts.lines("menu.reforge.target", "item", o.name())));
+        }
+    }
+
+    private void reforgeClick(Locker l, int slot) {
+        LockerExtras.ReforgeInfo info = extras.reforgeInfo();
+        if (info == null) {
+            reforging = false;
+            return;
+        }
+        pruneReforgePicks(l);
+        if (reforgePickingTarget) {
+            if (slot == BACK) {
+                reforgePickingTarget = false;
+                return;
+            }
+            int at = slot - OFFERS;
+            if (at >= 0 && at < offers.size()) {
+                LockerExtras.ReforgeResult res = extras.reforge(player, List.copyOf(reforgePicks), offers.get(at).id());
+                res.message().send(player);
+                if (res.ok()) {
+                    reforgePicks.clear();
+                    reforgePickingTarget = false;
+                }
+            }
+            return;
+        }
+        if (slot == BACK) {
+            reforging = false;
+            reforgePicks.clear();
+        } else if (slot == REFORGE_PREV) {
+            reforgePage = Math.max(0, reforgePage - 1);
+        } else if (slot == REFORGE_NEXT) {
+            reforgePage++;
+        } else if (slot == REFORGE_CLEAR) {
+            reforgePicks.clear();
+        } else if (slot < REFORGE_PICKS + 4) {
+            int idx = slot - REFORGE_PICKS;
+            if (idx < reforgePicks.size()) {
+                reforgePicks.remove(idx);
+            }
+        } else if (slot == REFORGE_CONFIRM && reforgePicks.size() == info.count()) {
+            if (extras.reforgeTag(service.show(l, reforgePicks.getFirst())).gem()) {
+                LockerExtras.ReforgeResult res = extras.reforge(player, List.copyOf(reforgePicks), null);
+                res.message().send(player);
+                if (res.ok()) {
+                    reforgePicks.clear();
+                }
+            } else {
+                reforgePickingTarget = true;
+            }
+        } else if (slot >= REFORGE_STASH) {
+            List<String> ids = new ArrayList<>(l.items().keySet());
+            int at = reforgePage * REFORGE_PAGE + slot - REFORGE_STASH;
+            if (at < ids.size()) {
+                toggleReforgePick(l, info, ids.get(at));
+            }
+        }
+    }
+
+    private void toggleReforgePick(Locker l, LockerExtras.ReforgeInfo info, String id) {
+        if (reforgePicks.remove(id)) {
+            return;
+        }
+        if (reforgePicks.size() >= info.count()) {
+            Texts.error("reforge.full", "count", info.count()).send(player);
+            return;
+        }
+        if (l.wornSlots().containsValue(id)) {
+            Texts.error("trade.worn").send(player);
+            return;
+        }
+        LockerExtras.ReforgeTag tag = extras.reforgeTag(service.show(l, id));
+        if (tag == null) {
+            Texts.error("reforge.not-eligible").send(player);
+            return;
+        }
+        if (!reforgePicks.isEmpty()) {
+            LockerExtras.ReforgeTag first = extras.reforgeTag(service.show(l, reforgePicks.getFirst()));
+            if (tag.gem() != first.gem() || !tag.rarityId().equals(first.rarityId())) {
+                Texts.error("reforge.mismatch").send(player);
+                return;
+            }
+        }
+        reforgePicks.add(id);
     }
 
     private void renderTrade(Locker l) {
@@ -291,10 +501,16 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
         }
         if (shopping) {
             shopClick(slot, shift);
+        } else if (reforging) {
+            reforgeClick(l, slot);
         } else if (trading != null) {
             tradeClick(slot);
         } else if (slot == SHOP && extras != null) {
-            shopping = true;
+            if (shift && extras.reforgeInfo() != null) {
+                openReforge();
+            } else {
+                shopping = true;
+            }
         } else if (slot < Locker.LOADOUTS) {
             loadout = slot;
         } else if (slot == WEAR || slot == OWN) {
@@ -343,7 +559,7 @@ public final class LockerMenu implements InventoryHolder, ClickMenu {
         selected = id.equals(selected) ? null : id;
     }
 
-    static boolean gem(ItemStack item) {
+    public static boolean gem(ItemStack item) {
         return isGem.test(item);
     }
 

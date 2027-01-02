@@ -26,10 +26,26 @@ import net.tfminecraft.trialrooms.dungeon.run.RunRewards.Moment;
  * @param parMarks    extra marks for reaching the vault under par (inside the weekly cap)
  * @param parLuck     extra luck for the vault's roll under par (added to the tier's)
  * @param values      what finds are worth (what an early exit lets out, and what insurance costs)
+ * @param reforge     N-to-1 reforge settings (count <= 0 disables reforge)
  */
 public record RewardRules(Map<Moment, Double> chances, double gemChance, double pity, int weeklyRuns, int weeklyMarks,
         Map<Moment, Integer> marks, Map<String, Integer> prices, int shopTier, String gemTemplate, String gemPool,
-        int parMarks, double parLuck, Values values) {
+        int parMarks, double parLuck, Values values, Reforge reforge) {
+
+    /** N-to-1 reforge rules: how many items of the same kind and rarity, and the chance to upgrade rarity. */
+    public record Reforge(int count, double upgradeChance) {
+        public static final Reforge DEFAULT = new Reforge(4, 0.25);
+
+        public Reforge {
+            if ((count != 0 && (count < 2 || count > 4)) || !(upgradeChance >= 0 && upgradeChance <= 1)) {
+                throw new IllegalArgumentException("rewards reforge: count must be 0 (off) or 2-4, upgrade-chance 0 to 1");
+            }
+        }
+
+        public boolean enabled() {
+            return count > 0;
+        }
+    }
 
     /**
      * What finds are worth: an item its rarity's value times its tier's power (so the stronger the
@@ -59,9 +75,16 @@ public record RewardRules(Map<Moment, Double> chances, double gemChance, double 
 
     public RewardRules(Map<Moment, Double> chances, double gemChance, double pity, int weeklyRuns, int weeklyMarks,
             Map<Moment, Integer> marks, Map<String, Integer> prices, int shopTier, String gemTemplate, String gemPool,
+            int parMarks, double parLuck, Values values) {
+        this(chances, gemChance, pity, weeklyRuns, weeklyMarks, marks, prices, shopTier, gemTemplate, gemPool, parMarks,
+                parLuck, values, Reforge.DEFAULT);
+    }
+
+    public RewardRules(Map<Moment, Double> chances, double gemChance, double pity, int weeklyRuns, int weeklyMarks,
+            Map<Moment, Integer> marks, Map<String, Integer> prices, int shopTier, String gemTemplate, String gemPool,
             int parMarks, double parLuck) {
         this(chances, gemChance, pity, weeklyRuns, weeklyMarks, marks, prices, shopTier, gemTemplate, gemPool, parMarks,
-                parLuck, Values.NONE);
+                parLuck, Values.NONE, Reforge.DEFAULT);
     }
 
     public RewardRules(Map<Moment, Double> chances, double gemChance, double pity, int weeklyRuns, int weeklyMarks,
@@ -128,11 +151,16 @@ public record RewardRules(Map<Moment, Double> chances, double gemChance, double 
                     values.put(rarity.id(), vs.getInt(rarity.id(), 0));
                 }
             }
+            ConfigurationSection rf = r.getConfigurationSection("reforge");
+            Reforge reforge = rf == null ? Reforge.DEFAULT
+                    : new Reforge(rf.getInt("count", Reforge.DEFAULT.count()),
+                            rf.getDouble("upgrade-chance", Reforge.DEFAULT.upgradeChance()));
             RewardRules rules = new RewardRules(chances, r.getDouble("gem-chance", 0), r.getDouble("pity", 0),
                     r.getInt("weekly.runs", 3), r.getInt("weekly.marks", 100), marks, prices, r.getInt("shop-tier", 1),
                     r.getString("gems.template", "gemstones.larimar"), pool, r.getInt("par.marks", 0),
                     r.getDouble("par.luck", 0), new Values(values, r.getDouble("value.gem", 0.5),
-                            r.getDouble("value.mark", 1), r.getDouble("value.spoils-hour", 0), r.getDouble("insure", 0)));
+                            r.getDouble("value.mark", 1), r.getDouble("value.spoils-hour", 0), r.getDouble("insure", 0)),
+                    reforge);
             if (vs == null) {
                 problems.add("loot.yml rewards: no value section: finds count 1 each in ways out");
             }

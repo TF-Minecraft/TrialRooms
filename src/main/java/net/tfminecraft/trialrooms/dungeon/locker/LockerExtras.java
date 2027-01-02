@@ -48,4 +48,36 @@ public interface LockerExtras {
 
     /** Puts a dungeon gem from the locker into a dungeon item in the locker. Returns what to tell them. */
     Message socket(Player player, String gem, String item);
+
+    /** N-to-1 reforge settings: how many inputs and the chance (0..1) of upgrading rarity. */
+    record ReforgeInfo(int count, double upgradeChance) {
+    }
+
+    /** Classification of a locker item for reforging. */
+    record ReforgeTag(boolean gem, String rarityId, String rarityName, int tier) {
+    }
+
+    /** Outcome of a reforge attempt. */
+    record ReforgeResult(boolean ok, Message message) {
+    }
+
+    /** Reforge settings, or null when reforge is unavailable or disabled. */
+    default ReforgeInfo reforgeInfo() {
+        return null;
+    }
+
+    /** Classifies a locker item for reforging, or null if not eligible. */
+    default ReforgeTag reforgeTag(org.bukkit.inventory.ItemStack item) {
+        return null;
+    }
+
+    /** Usable target bases for gear reforging (independent of shop prices). */
+    default List<Offer> reforgeTargets(Player player) {
+        return offers(player);
+    }
+
+    /** Reforges N locker items of the same kind and rarity into a target gear item (or gem when targetBaseId is null). */
+    default ReforgeResult reforge(Player player, List<String> ids, String targetBaseId) {
+        return new ReforgeResult(false, net.tfminecraft.trialrooms.Texts.error("reforge.unavailable"));
+    }
 }

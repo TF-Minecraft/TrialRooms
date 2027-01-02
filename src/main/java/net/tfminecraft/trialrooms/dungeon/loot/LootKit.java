@@ -1,6 +1,7 @@
 package net.tfminecraft.trialrooms.dungeon.loot;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -30,17 +31,32 @@ import net.tfminecraft.trialrooms.dungeon.gear.Trait;
  * @param suffixes  endings for the rarer items' names
  * @param looks     where the sets' looks are (a TLibs item path prefix): LOOKS + set + _ + look
  * @param sets      the gear sets items come in, by id
- * @param worth     what one unit of a bonus of each stat is
- * @param unscaled  stats rarity and tier never change (speeds, durability)
+ * @param worth       what one unit of a bonus of each stat is
+ * @param unscaled    stats rarity and tier never change (speeds, durability)
+ * @param classDamage lowercased class name to allowed offensive damage stats (empty: unfiltered)
+ * @param slotWeights relative drop weights per item slot
  */
 public record LootKit(Map<String, String> standard, List<Rarity> rarities, Map<Integer, Tier> tiers, String socket,
         Map<String, Map<String, Range>> pools, List<Base> bases, List<String> prefixes, List<String> suffixes,
-        String looks, Map<String, GearSet> sets, Map<String, Double> worth, Set<String> unscaled) {
+        String looks, Map<String, GearSet> sets, Map<String, Double> worth, Set<String> unscaled,
+        Map<String, Set<String>> classDamage, Map<Slot, Integer> slotWeights) {
+
+    /** Default slot drop weights when {@code slot-weights:} is omitted from {@code loot.yml}. */
+    public static final Map<Slot, Integer> DEFAULT_SLOT_WEIGHTS = Map.of(
+            Slot.HELMET, 10, Slot.CHESTPLATE, 10, Slot.LEGGINGS, 10, Slot.BOOTS, 10,
+            Slot.WEAPON, 22, Slot.OFF_HAND, 5, Slot.RING, 8, Slot.AMULET, 8, Slot.ARTIFACT, 17);
+
+    public LootKit(Map<String, String> standard, List<Rarity> rarities, Map<Integer, Tier> tiers, String socket,
+            Map<String, Map<String, Range>> pools, List<Base> bases, List<String> prefixes, List<String> suffixes,
+            String looks, Map<String, GearSet> sets, Map<String, Double> worth, Set<String> unscaled) {
+        this(standard, rarities, tiers, socket, pools, bases, prefixes, suffixes, looks, sets, worth, unscaled,
+                Map.of(), DEFAULT_SLOT_WEIGHTS);
+    }
 
     /** This kit with one gear set only, so every roll comes out of it (staff: an item of a chosen set). */
     public LootKit only(GearSet set) {
         return new LootKit(standard, rarities, tiers, socket, pools, bases, prefixes, suffixes, looks,
-                Map.of(set.id(), set), worth, unscaled);
+                Map.of(set.id(), set), worth, unscaled, classDamage, slotWeights);
     }
 
     /** How rare and how strong. */
@@ -130,6 +146,10 @@ public record LootKit(Map<String, String> standard, List<Rarity> rarities, Map<I
         if (rarities.stream().mapToInt(Rarity::weight).sum() <= 0) {
             throw new IllegalArgumentException("loot: the rarity weights add up to nothing");
         }
+        if (slotWeights.values().stream().anyMatch(w -> w < 0)
+                || slotWeights.values().stream().mapToInt(Integer::intValue).sum() <= 0) {
+            throw new IllegalArgumentException("loot: slot-weights must be non-negative and add up to more than 0");
+        }
         for (Base b : bases) {
             if (b.bonuses() && !pools.containsKey(b.pool())) {
                 throw new IllegalArgumentException("item " + b.id() + ": no bonus pool " + b.pool());
@@ -162,6 +182,17 @@ public record LootKit(Map<String, String> standard, List<Rarity> rarities, Map<I
 
     public Base base(String id) {
         return bases.stream().filter(b -> b.id().equalsIgnoreCase(id)).findFirst().orElse(null);
+    }
+
+    /** Allowed offensive damage stats for a player class, or null if unmapped/unfiltered. */
+    public Set<String> allowedDamage(String playerClass) {
+        String key = MmoLootForge.cleanClass(playerClass);
+        return key == null ? null : classDamage.get(key.toLowerCase(Locale.ROOT));
+    }
+
+    /** Drop weight for a slot (0 if omitted). */
+    public int slotWeight(Slot slot) {
+        return slotWeights.getOrDefault(slot, 0);
     }
 
     /** The tier's settings; tiers past the last use the last. */
@@ -206,13 +237,43 @@ public record LootKit(Map<String, String> standard, List<Rarity> rarities, Map<I
             for (String id : ss.getKeys(false)) {
                 sets.put(id, set(id, ss.getConfigurationSection(id)));
             }
+            Map<String, Set<String>> classDamage = classDamage(y.getConfigurationSection("class-damage"));
+            Map<Slot, Integer> slotWeights = slotWeights(y.getConfigurationSection("slot-weights"));
             return new LootKit(standard, rarities, tiers, y.getString("socket", "Dungeon Gem"), pools, bases,
                     y.getStringList("names.prefixes"), y.getStringList("names.suffixes"), y.getString("looks", ""), sets, worth,
-                    Set.copyOf(y.getStringList("unscaled").stream().map(s -> s.toLowerCase(Locale.ROOT)).toList()));
+                    Set.copyOf(y.getStringList("unscaled").stream().map(s -> s.toLowerCase(Locale.ROOT)).toList()),
+                    classDamage, slotWeights);
         } catch (RuntimeException e) {
             problems.add("loot.yml: " + e.getMessage());
             return null;
         }
+    }
+
+    private static Map<String, Set<String>> classDamage(ConfigurationSection s) {
+        Map<String, Set<String>> out = new LinkedHashMap<>();
+        if (s != null) {
+            for (String cls : s.getKeys(false)) {
+                List<String> stats = s.getStringList(cls).stream().map(v -> v.toLowerCase(Locale.ROOT)).toList();
+                for (String stat : stats) {
+                    if (!GearSet.DAMAGE.contains(stat)) {
+                        throw new IllegalArgumentException("class-damage " + cls + ": unknown damage stat " + stat);
+                    }
+                }
+                out.put(cls.trim().toLowerCase(Locale.ROOT), Set.copyOf(stats));
+            }
+        }
+        return out;
+    }
+
+    private static Map<Slot, Integer> slotWeights(ConfigurationSection s) {
+        if (s == null) {
+            return DEFAULT_SLOT_WEIGHTS;
+        }
+        Map<Slot, Integer> out = new EnumMap<>(DEFAULT_SLOT_WEIGHTS);
+        for (String key : s.getKeys(false)) {
+            out.put(Slot.valueOf(key.toUpperCase(Locale.ROOT)), s.getInt(key));
+        }
+        return out;
     }
 
     private static GearSet set(String id, ConfigurationSection s) {

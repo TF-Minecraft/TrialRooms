@@ -482,4 +482,195 @@ class LockerMenuTest {
             m.getInventory().getItem(4).lore()));
     assertTrue(marksBtn.contains("25/60"), marksBtn);
   }
+
+  @Test
+  void reforgeMenuFlowSupportsGearTargetPickerGemsValidationAndPagination() {
+    boolean[] enabled = {true};
+    boolean[] tagValid = {true};
+    boolean[] succeed = {true};
+    java.util.List<String> lastTarget = new java.util.ArrayList<>();
+    LockerExtras extras = new LockerExtras() {
+      @Override public java.util.List<Offer> offers(org.bukkit.entity.Player player) {
+        return java.util.List.of(new Offer("sword", "Sword", Map.of("rare", 30), Material.IRON_SWORD));
+      }
+      @Override public net.tfminecraft.tlibs.feedback.Message buy(org.bukkit.entity.Player player, String item, String rarity) {
+        return net.tfminecraft.trialrooms.Texts.info("shop.unavailable");
+      }
+      @Override public java.util.List<Part> parts(org.bukkit.entity.Player player, String item, String other) { return java.util.List.of(); }
+      @Override public net.tfminecraft.tlibs.feedback.Message trade(org.bukkit.entity.Player player, String item, String other, String slot) {
+        return net.tfminecraft.trialrooms.Texts.info("trade.gone");
+      }
+      @Override public net.tfminecraft.tlibs.feedback.Message socket(org.bukkit.entity.Player player, String gem, String item) {
+        return net.tfminecraft.trialrooms.Texts.info("socket.gone");
+      }
+      @Override public ReforgeInfo reforgeInfo() {
+        return enabled[0] ? new ReforgeInfo(4, 0.25) : null;
+      }
+      @Override public ReforgeTag reforgeTag(ItemStack item) {
+        if (!tagValid[0]) return null;
+        if (item.getType() == Material.DIAMOND_HELMET) return new ReforgeTag(false, "rare", "Rare", 2);
+        if (item.getType() == Material.IRON_HELMET) return new ReforgeTag(false, "epic", "Epic", 2);
+        if (item.getType() == Material.EMERALD) return new ReforgeTag(true, "rare", "Rare", 1);
+        return null;
+      }
+      @Override public ReforgeResult reforge(org.bukkit.entity.Player player, java.util.List<String> ids, String targetBaseId) {
+        lastTarget.clear();
+        lastTarget.add(String.valueOf(targetBaseId));
+        return new ReforgeResult(succeed[0], net.tfminecraft.trialrooms.Texts.success("reforge.done", "item", "Result"));
+      }
+    };
+
+    // Add 4 rare gear, 1 epic gear, 1 ineligible stone, 4 rare gems, plus 30 extra items for pagination (>36 total)
+    String g1 = lockers.add(ann, new ItemStack(Material.DIAMOND_HELMET));
+    lockers.add(ann, new ItemStack(Material.DIAMOND_HELMET));
+    lockers.add(ann, new ItemStack(Material.DIAMOND_HELMET));
+    lockers.add(ann, new ItemStack(Material.DIAMOND_HELMET));
+    lockers.add(ann, new ItemStack(Material.IRON_HELMET)); // index 4 (epic)
+    lockers.add(ann, new ItemStack(Material.STONE)); // index 5 (ineligible)
+    lockers.add(ann, new ItemStack(Material.EMERALD)); // index 6..9 (gems)
+    lockers.add(ann, new ItemStack(Material.EMERALD));
+    lockers.add(ann, new ItemStack(Material.EMERALD));
+    lockers.add(ann, new ItemStack(Material.EMERALD));
+    for (int i = 0; i < 30; i++) {
+      lockers.add(ann, new ItemStack(Material.DIAMOND_HELMET));
+    }
+
+    LockerMenu m = new LockerMenu(lockers, ann, p -> true, extras);
+    m.open();
+    // Select an item on main locker screen first, then open Reforge -> selected must be cleared
+    m.click(LockerMenu.STASH + 0);
+    assertEquals(g1, m.selected());
+    // Open via Shop screen button (slot 8)
+    m.click(LockerMenu.SHOP, false);
+    assertTrue(m.shopping());
+    assertEquals(Material.ANVIL, m.getInventory().getItem(LockerMenu.SHOP_REFORGE).getType());
+    m.click(LockerMenu.SHOP_REFORGE, false);
+    assertFalse(m.shopping());
+    assertTrue(m.reforging());
+    assertNull(m.selected(), "openReforge clears stale selected item");
+
+    // Pagination forward & back
+    assertNotNull(m.getInventory().getItem(LockerMenu.REFORGE_NEXT));
+    m.click(LockerMenu.REFORGE_NEXT);
+    assertNotNull(m.getInventory().getItem(LockerMenu.REFORGE_PREV));
+    m.click(LockerMenu.REFORGE_PREV);
+
+    // Pick 1st rare gear -> mismatch with epic, mismatch with gem, ineligible stone
+    m.click(LockerMenu.REFORGE_STASH + 0);
+    assertEquals(1, m.reforgePicks().size());
+    m.click(LockerMenu.REFORGE_STASH + 4);
+    assertTrue(last().contains("same kind"));
+    m.click(LockerMenu.REFORGE_STASH + 5);
+    assertTrue(last().contains("cannot be reforged"));
+    m.click(LockerMenu.REFORGE_STASH + 6);
+    assertTrue(last().contains("same kind"));
+
+    // Toggle off by clicking stash item again, and by clicking pick slot, and Clear button
+    m.click(LockerMenu.REFORGE_STASH + 0);
+    assertTrue(m.reforgePicks().isEmpty());
+    m.click(LockerMenu.REFORGE_STASH + 0);
+    m.click(LockerMenu.REFORGE_PICKS + 0);
+    assertTrue(m.reforgePicks().isEmpty());
+    m.click(LockerMenu.REFORGE_STASH + 0);
+    m.click(LockerMenu.REFORGE_CLEAR);
+    assertTrue(m.reforgePicks().isEmpty());
+
+    // Worn item refused
+    Locker l = lockers.locker(ann);
+    l.assign(0, 39, g1);
+    l.wear(0, Map.of(), 1);
+    m.click(LockerMenu.REFORGE_STASH + 0);
+    assertTrue(last().contains("worn loadout"));
+    l.takeOff();
+
+    // Pick 4 rare gear items + try 5th (reforge.full)
+    for (int i = 0; i < 4; i++) {
+      m.click(LockerMenu.REFORGE_STASH + i);
+    }
+    assertEquals(4, m.reforgePicks().size());
+    m.click(LockerMenu.REFORGE_STASH + 10);
+    assertTrue(last().contains("already picked 4"));
+
+    // Advance to target picker, go back keeping picks, re-enter, fail once then succeed
+    m.click(LockerMenu.REFORGE_CONFIRM);
+    assertTrue(m.reforgePickingTarget());
+    m.click(LockerMenu.BACK);
+    assertFalse(m.reforgePickingTarget());
+    assertEquals(4, m.reforgePicks().size());
+    m.click(LockerMenu.REFORGE_CONFIRM);
+    succeed[0] = false;
+    m.click(LockerMenu.OFFERS);
+    assertTrue(m.reforgePickingTarget(), "stays on target picker when reforge fails");
+    succeed[0] = true;
+    m.click(LockerMenu.OFFERS);
+    assertFalse(m.reforgePickingTarget());
+    assertTrue(m.reforgePicks().isEmpty());
+    assertEquals("sword", lastTarget.getFirst());
+
+    // Back to locker, then open Reforge directly via shift-click on SHOP
+    m.click(LockerMenu.BACK);
+    assertFalse(m.reforging());
+    m.click(LockerMenu.SHOP, true);
+    assertTrue(m.reforging());
+
+    // Pick 4 gems -> confirm fails once (keeps picks) then succeeds (clears picks)
+    for (int i = 6; i < 10; i++) {
+      m.click(LockerMenu.REFORGE_STASH + i);
+    }
+    succeed[0] = false;
+    m.click(LockerMenu.REFORGE_CONFIRM);
+    assertEquals(4, m.reforgePicks().size());
+    succeed[0] = true;
+    m.click(LockerMenu.REFORGE_CONFIRM);
+    assertEquals("null", lastTarget.getFirst());
+    assertTrue(m.reforgePicks().isEmpty());
+
+    // Clicking empty pick slot, confirm with <4 picks, divider row, empty stash slot, and target picker empty slot
+    m.click(LockerMenu.REFORGE_PICKS + 2);
+    m.click(LockerMenu.REFORGE_CONFIRM);
+    m.click(10); // divider row (< REFORGE_STASH)
+    m.click(LockerMenu.REFORGE_NEXT);
+    m.click(LockerMenu.REFORGE_STASH + 35); // empty slot on page 2
+    m.click(LockerMenu.REFORGE_PREV);
+
+    // If a picked item vanishes or becomes worn while on target picker, renderReforge drops back cleanly
+    for (int i = 0; i < 4; i++) {
+      m.click(LockerMenu.REFORGE_STASH + i);
+    }
+    m.click(LockerMenu.REFORGE_CONFIRM);
+    assertTrue(m.reforgePickingTarget());
+    m.click(LockerMenu.OFFERS + 5); // out-of-range offer slot
+    m.click(2); // top-row non-back slot
+    l.remove(g1);
+    m.render();
+    assertFalse(m.reforgePickingTarget());
+    assertEquals(3, m.reforgePicks().size());
+    // Also prune a picked item that became worn or lost its reforgeTag after reload
+    String remainingPick = m.reforgePicks().getFirst();
+    l.assign(0, 39, remainingPick);
+    l.wear(0, Map.of(), 1);
+    m.render();
+    assertEquals(2, m.reforgePicks().size());
+    l.takeOff();
+    tagValid[0] = false;
+    m.render();
+    assertTrue(m.reforgePicks().isEmpty(), "reload-invalidated picks pruned cleanly");
+    tagValid[0] = true;
+
+    // If reforge is disabled mid-session, renderReforge and reforgeClick exit cleanly
+    enabled[0] = false;
+    m.render();
+    assertFalse(m.reforging());
+    enabled[0] = true;
+    m.click(LockerMenu.SHOP, true);
+    assertTrue(m.reforging());
+    enabled[0] = false;
+    m.click(LockerMenu.REFORGE_CONFIRM);
+    assertFalse(m.reforging());
+    // Shift-clicking SHOP when disabled falls back to shop, and clicking SHOP_REFORGE does nothing
+    m.click(LockerMenu.SHOP, true);
+    assertTrue(m.shopping());
+    m.click(LockerMenu.SHOP_REFORGE, false);
+    assertTrue(m.shopping());
+  }
 }

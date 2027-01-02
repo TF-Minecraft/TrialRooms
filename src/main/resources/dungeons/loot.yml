@@ -64,6 +64,50 @@ bonus:
   jewellery: [max_health, physical_damage, projectile_damage, magic_damage, physical_damage_reduction,
     projectile_damage_reduction, magic_damage_reduction]
 
+# Offensive damage stats each class can roll on multi-damage pools (jewellery and Delvestones).
+# Defensive and health stats stay available to every class; unmapped classes keep the full pool.
+class-damage:
+  Invoker: [magic_damage]
+  Conjurer: [magic_damage]
+  Battlemage: [magic_damage]
+  Minstrel: [magic_damage]
+  Virtuoso: [magic_damage]
+  Siren: [magic_damage]
+  Mage: [magic_damage]
+  Bard: [magic_damage]
+  Bloodsworn: [magic_damage]
+  Sanguinar: [magic_damage]
+  Berserker: [physical_damage]
+  Warlord: [physical_damage]
+  Juggernaut: [physical_damage]
+  Crusader: [physical_damage]
+  Warrior: [physical_damage]
+  Guardian: [physical_damage]
+  Spellblade: [physical_damage, magic_damage]
+  Paladin: [physical_damage, magic_damage]
+  Templar: [physical_damage, magic_damage]
+  Warden: [physical_damage, magic_damage]
+  Cleric: [physical_damage, magic_damage]
+  Runeward: [physical_damage, magic_damage]
+  Ranger: [projectile_damage]
+  Musketeer: [projectile_damage]
+  Archer: [projectile_damage]
+  Trapper: [projectile_damage, magic_damage]
+  Arcane Archer: [projectile_damage, magic_damage]
+
+# Relative drop weights per slot. Slots with no usable items for a class are skipped and the rest
+# renormalize; within the chosen slot, usable items drop uniformly.
+slot-weights:
+  helmet: 10
+  chestplate: 10
+  leggings: 10
+  boots: 10
+  weapon: 22
+  off_hand: 5
+  ring: 8
+  amulet: 8
+  artifact: 17
+
 # What runs hand out. Personal loot: each player rolls their own, for their own class, straight into
 # their locker. chance: the chance of an item at each moment (vault, boss, elite room, room event);
 # gem-chance: the share of won rolls that give a dungeon gem instead; pity: added to the next chance
@@ -76,7 +120,8 @@ rewards:
   gem-chance: 0.25
   pity: 0.1
   marks: {vault: 10, boss: 5, elite: 2, event: 2}
-  weekly: {runs: 3, marks: 60}
+  weekly: {runs: 4, marks: 120}
+  reforge: {count: 4, upgrade-chance: 0.25}
   prices: {rare: 30, epic: 80}
   shop-tier: 1
   gems: {template: gemstones.larimar, pool: jewellery}

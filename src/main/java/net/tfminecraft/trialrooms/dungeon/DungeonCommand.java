@@ -428,7 +428,7 @@ public final class DungeonCommand {
             return;
         }
         var rules = module.rewardRules();
-        DungeonLoot.Rolled r = gem && rules != null ? loot.gem(tier, rarity, rules.gemPool(), rules.gemTemplate())
+        DungeonLoot.Rolled r = gem && rules != null ? loot.gem(target, tier, 0, rarity, rules.gemPool(), rules.gemTemplate())
                 : set != null ? loot.rollSet(target, tier, rarity, base, set)
                 : loot.roll(target, tier, rarity, base);
         if (r.item() == null) {

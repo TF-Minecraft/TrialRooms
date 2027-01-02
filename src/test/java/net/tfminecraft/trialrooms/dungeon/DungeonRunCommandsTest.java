@@ -322,7 +322,7 @@ class DungeonRunCommandsTest {
     assertTrue(c.complete(new String[] {"lo"}).containsAll(List.of("locker", "loot")));
     // a gem, when the rewards say how gems are made
     when(module.rewardRules()).thenReturn(net.tfminecraft.trialrooms.dungeon.loot.RewardsTest.shippedRules());
-    when(loot.gem(1, "rare", "jewellery", "gemstones.larimar"))
+    when(loot.gem(ann, 1, 0, "rare", "jewellery", "gemstones.larimar"))
         .thenReturn(new net.tfminecraft.trialrooms.dungeon.loot.DungeonLoot.Rolled(rolled, null));
     c.run(console, new String[] {"loot", "Ann", "1", "rare", "gem"});
     verify(console, times(3)).sendMessage(Said.text("Rimebound Sword is in Ann's dungeon locker."));

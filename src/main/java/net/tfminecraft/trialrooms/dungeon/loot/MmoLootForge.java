@@ -8,9 +8,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.logging.Logger;
+import java.util.regex.Pattern;
 
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -50,10 +52,32 @@ import net.tfminecraft.tlibs.objects.api.subapi.ItemRebuildMerger;
  */
 public final class MmoLootForge implements LootForge {
 
+    /** Strips legacy Minecraft hex (§x§r§r§g§g§b§b / &x...) and standard formatting (§. / &.) codes. */
+    private static final Pattern COLOUR_CODES = Pattern.compile("(?i)[§&](?:x(?:[§&][0-9a-f]){6}|[0-9a-fk-or])");
+
     private final Logger log;
 
     public MmoLootForge(Logger log) {
         this.log = log;
+    }
+
+    /** Strips legacy colour/formatting codes and trims whitespace; null for null or blank. */
+    public static String cleanClass(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String cleaned = COLOUR_CODES.matcher(raw).replaceAll("").trim();
+        return cleaned.isEmpty() ? null : cleaned;
+    }
+
+    /** A player's stripped RPG class name via MMOItems/MMOCore. */
+    public static String className(Player player) {
+        return cleanClass(PlayerData.get(player).getRPG().getClassName());
+    }
+
+    /** A player's RPG level via MMOItems/MMOCore. */
+    public static int playerLevel(Player player) {
+        return PlayerData.get(player).getRPG().getLevel();
     }
 
     @Override
@@ -117,12 +141,15 @@ public final class MmoLootForge implements LootForge {
         if (mmo == null) {
             return null;
         }
-        return mmo.getData(ItemStats.REQUIRED_CLASS) instanceof StringListData d ? new ArrayList<>(d.getList()) : List.of();
+        if (!(mmo.getData(ItemStats.REQUIRED_CLASS) instanceof StringListData d)) {
+            return List.of();
+        }
+        return d.getList().stream().map(MmoLootForge::cleanClass).filter(Objects::nonNull).toList();
     }
 
     @Override
     public String playerClass(Player player) {
-        return PlayerData.get(player).getRPG().getClassName();
+        return className(player);
     }
 
     @Override
@@ -165,8 +192,9 @@ public final class MmoLootForge implements LootForge {
         }
     }
 
-    /** Marks an item as the set piece it is. */
+    /** Marks an item with its rarity, tier, and (when applicable) gear set. */
     static ItemStack tagged(LootRoller.Plan plan, ItemStack item) {
+        LootTags.write(item, plan.rarity().id(), plan.tier());
         if (plan.set() != null) {
             GearTags.write(item, new GearTags.Piece(plan.set().id(), plan.base().slot().kind(), plan.power()));
         }
@@ -185,7 +213,9 @@ public final class MmoLootForge implements LootForge {
         List<String> lore = new ArrayList<>();
         plan.lore().forEach(line -> lore.add("§7" + line));
         mmo.setData(ItemStats.LORE, new StringListData(lore));
-        return builder.apply(mmo);
+        ItemStack gem = builder.apply(mmo);
+        LootTags.write(gem, plan.rarity().id(), plan.tier());
+        return gem;
     }
 
     /** True while the locker sockets a gem: the one time a dungeon gem may go into an item. */
