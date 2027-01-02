@@ -781,16 +781,23 @@ public class RewardsTest {
     assertNull(new DungeonRewards(loot, lockers, () -> null, doubles(0.9), now::get, ZoneId.of("UTC")).weeklyMarks(ann));
     assertNull(r.weeklyStatus(mock(Player.class)));
 
-    // banking find clamps to weeklyMarks - weekMarks - heldMarks and notifies once per run
+    // banking find clamps to weeklyMarks - weekMarks - heldMarks and notifies once per run (provisional wording)
     UUID runA = UUID.randomUUID();
     RunRewards.Find f1 = r.find(ann, "delve", 1, Moment.ELITE, runA, 1, 3); // 60 - 55 - 3 = 2 remaining, raw = 2 -> hits cap
     assertNotNull(f1);
     assertEquals(2, f1.marks());
     verify(ann).sendMessage(Said.starts("You have had this week's gear rolls from this dungeon"));
-    verify(ann, times(1)).sendMessage(Said.starts("You have reached this week's limit of 60 dungeon marks"));
+    verify(ann, times(1)).sendMessage(Said.starts("Your finds this run reach this week's limit of 60 dungeon marks"));
 
     // subsequent find in same run with 5 heldMarks -> 0 remaining, returns null and does not re-notify
     assertNull(r.find(ann, "delve", 1, Moment.ELITE, runA, 1, 5));
+    verify(ann, times(1)).sendMessage(Said.starts("Your finds this run reach this week's limit of 60 dungeon marks"));
+
+    // banking run when weekMarks is already at cap (rolls still open) -> credited cap wording
+    locker.weekMarks(60);
+    clearInvocations(ann);
+    UUID runAtCap = UUID.randomUUID();
+    r.find(ann, "other", 1, Moment.ELITE, runAtCap, 1, 0);
     verify(ann, times(1)).sendMessage(Said.starts("You have reached this week's limit of 60 dungeon marks"));
 
     // new banking run when BOTH gear rolls and marks are already capped -> loot.week-all-done, no duplicate marks-capped

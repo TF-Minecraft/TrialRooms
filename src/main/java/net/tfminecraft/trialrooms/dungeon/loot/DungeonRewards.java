@@ -300,7 +300,7 @@ public final class DungeonRewards implements RunRewards, LockerExtras {
         int rawMarks = (int) Math.round(r.marks(moment) * boost);
         int marks = Math.min(rawMarks, remaining);
         if (rawMarks > 0 && remaining <= rawMarks) {
-            notifyMarksCapped(p, run, r.weeklyMarks());
+            notifyMarksCapped(p, run, r.weeklyMarks(), l.weekMarks() < r.weeklyMarks());
         }
         ItemStack found = null;
         if (rolls) {
@@ -325,9 +325,9 @@ public final class DungeonRewards implements RunRewards, LockerExtras {
                 List.of(), true);
     }
 
-    private void notifyMarksCapped(Player p, UUID run, int limit) {
+    private void notifyMarksCapped(Player p, UUID run, int limit, boolean provisional) {
         if (!run.equals(marksCapNotified.put(p.getUniqueId(), run))) {
-            Texts.info("loot.marks-capped", "limit", limit).send(p);
+            Texts.info(provisional ? "loot.marks-capped-run" : "loot.marks-capped", "limit", limit).send(p);
         }
     }
 
@@ -538,7 +538,7 @@ public final class DungeonRewards implements RunRewards, LockerExtras {
             Texts.reward("loot.marks", "marks", pay, "total", l.marks()).on(Channel.ACTION_BAR).send(p);
         }
         if (rawMarks > 0 && remaining <= rawMarks) {
-            notifyMarksCapped(p, run, r.weeklyMarks());
+            notifyMarksCapped(p, run, r.weeklyMarks(), false);
         }
         ItemStack found = null;
         if (l.lastRunRewarded()) {

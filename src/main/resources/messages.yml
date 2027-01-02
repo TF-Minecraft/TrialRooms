@@ -270,6 +270,7 @@ loot:
   week-done: "You have had this week's gear rolls from this dungeon: it pays marks and spoils until Monday."
   week-all-done: "You have reached this week's gear rolls and marks limits here: runs pay spoils only until Monday."
   marks-capped: "You have reached this week's limit of <val>{limit}</val> dungeon marks (resets Monday)."
+  marks-capped-run: "Your finds this run reach this week's limit of <val>{limit}</val> dungeon marks (resets Monday)."
   finds-not-saved: "Your finds could not be saved yet. <text>Tell staff."
   marks: "+<accent>{marks}</accent> dungeon marks <text>(<val>{total}</val> in your locker)"
   found-not-saved: "You found {item}, but your locker could not be saved yet. <text>Tell staff."

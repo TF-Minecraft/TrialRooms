@@ -714,6 +714,10 @@ public final class LockerService {
             log.severe("[dungeons] " + e.getMessage());
             return false;
         }
+        if (l.fromBackup) {
+            log.severe("[dungeons] refused to queue items for " + player + "/" + character + ": locker was read from backup");
+            return false;
+        }
         List<byte[]> before = new ArrayList<>(l.owed());
         int maxStack = Math.max(1, item.getMaxStackSize());
         for (int left = amount; left > 0; ) {

@@ -893,5 +893,10 @@ class LockerServiceTest {
     Files.createDirectories(brokenFile.getParent());
     Files.writeString(brokenFile, "not valid yaml: [");
     assertFalse(lockers.oweTo(brokenId, "c-bad", new ItemStack(Material.DIAMOND), 1));
+
+    // backup-recovered locker is refused so stale backup never overwrites damaged primary
+    l.fromBackup = true;
+    assertFalse(lockers.oweTo(ann.getUniqueId(), "c1", new ItemStack(Material.DIAMOND), 1));
+    l.fromBackup = false;
   }
 }
