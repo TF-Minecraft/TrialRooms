@@ -668,6 +668,7 @@ staff:
   no-loss: "No loss <val>#{id}</val> to give back (wrong id, or given back already)."
   loss-restored: "Loss <val>#{id}</val> given back: it waits for the character of <val>{player}</val> that lost it, outside the dungeon."
   unknown-player: "No player found called <val>{player}</val>."
+  bad-character: "Invalid character UUID: <val>{character}</val>."
   bad-owe-amount: "The amount must be a whole number from 1 to <val>{max}</val>."
   no-item: "No item found at <val>{item}</val>."
   owed: "Queued <val>{amount}</val> <val>{item}</val> for <val>{player}</val> (<val>{character}</val>)."

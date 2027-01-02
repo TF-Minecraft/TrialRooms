@@ -674,16 +674,21 @@ class DungeonRunCommandsTest {
     when(runs.lockers()).thenReturn(lockers);
 
     // usage & unknown player
-    c.run(console, new String[] {"owe", "Ann", "c1"});
+    String charUuid = "11111111-2222-3333-4444-555555555555";
+    c.run(console, new String[] {"owe", "Ann", charUuid});
     verify(console).sendMessage(Said.starts("Usage: /tr dungeon owe"));
-    c.run(console, new String[] {"owe", "Nobody", "c1", "m.consumables.strong_repair_kit"});
+    c.run(console, new String[] {"owe", "Nobody", charUuid, "m.consumables.strong_repair_kit"});
     verify(console).sendMessage(Said.text("No player found called Nobody."));
 
     var ann = server.addPlayer("Ann");
+    // invalid character UUID
+    c.run(console, new String[] {"owe", "Ann", "not-a-uuid", "m.consumables.strong_repair_kit", "1"});
+    verify(console).sendMessage(Said.text("Invalid character UUID: not-a-uuid."));
+
     // bad amount
-    c.run(console, new String[] {"owe", "Ann", "c1", "m.consumables.strong_repair_kit", "abc"});
-    c.run(console, new String[] {"owe", "Ann", "c1", "m.consumables.strong_repair_kit", "0"});
-    c.run(console, new String[] {"owe", "Ann", "c1", "m.consumables.strong_repair_kit", "65"});
+    c.run(console, new String[] {"owe", "Ann", charUuid, "m.consumables.strong_repair_kit", "abc"});
+    c.run(console, new String[] {"owe", "Ann", charUuid, "m.consumables.strong_repair_kit", "0"});
+    c.run(console, new String[] {"owe", "Ann", charUuid, "m.consumables.strong_repair_kit", "65"});
     verify(console, times(3)).sendMessage(Said.starts("The amount must be a whole number from 1 to 64"));
 
     // bad item paths: null, air, dirt typo, exception
@@ -691,40 +696,40 @@ class DungeonRunCommandsTest {
     when(loot.item("m.air")).thenReturn(new org.bukkit.inventory.ItemStack(org.bukkit.Material.AIR));
     when(loot.item("m.typo")).thenReturn(new org.bukkit.inventory.ItemStack(org.bukkit.Material.DIRT));
     when(loot.item("m.boom")).thenThrow(new RuntimeException("boom"));
-    c.run(console, new String[] {"owe", "Ann", "c1", "m.missing"});
-    c.run(console, new String[] {"owe", "Ann", "c1", "m.air"});
-    c.run(console, new String[] {"owe", "Ann", "c1", "m.typo"});
-    c.run(console, new String[] {"owe", "Ann", "c1", "m.boom"});
+    c.run(console, new String[] {"owe", "Ann", charUuid, "m.missing"});
+    c.run(console, new String[] {"owe", "Ann", charUuid, "m.air"});
+    c.run(console, new String[] {"owe", "Ann", charUuid, "m.typo"});
+    c.run(console, new String[] {"owe", "Ann", charUuid, "m.boom"});
     verify(console, times(4)).sendMessage(Said.starts("No item found at"));
 
     // save failure
     var kit = spy(new org.bukkit.inventory.ItemStack(org.bukkit.Material.ANVIL));
     doReturn(net.kyori.adventure.text.Component.text("Strong Repair Kit")).when(kit).effectiveName();
     when(loot.item("m.consumables.strong_repair_kit")).thenReturn(kit);
-    when(lockers.oweTo(ann.getUniqueId(), "c1", kit, 2)).thenReturn(false);
-    c.run(console, new String[] {"owe", "Ann", "c1", "m.consumables.strong_repair_kit", "2"});
+    when(lockers.oweTo(ann.getUniqueId(), charUuid, kit, 2)).thenReturn(false);
+    c.run(console, new String[] {"owe", "Ann", charUuid, "m.consumables.strong_repair_kit", "2"});
     verify(console).sendMessage(Said.text("The locker could not be saved; nothing changed."));
 
-    // online outside dungeon -> sweep called
-    when(lockers.oweTo(ann.getUniqueId(), "c1", kit, 2)).thenReturn(true);
+    // online outside dungeon -> sweep called (uppercase UUID normalized to lowercase)
+    when(lockers.oweTo(ann.getUniqueId(), charUuid, kit, 2)).thenReturn(true);
     when(runs.inDungeonWorld(ann)).thenReturn(false);
-    c.run(console, new String[] {"owe", "Ann", "c1", "m.consumables.strong_repair_kit", "2"});
+    c.run(console, new String[] {"owe", "Ann", charUuid.toUpperCase(java.util.Locale.ROOT), "m.consumables.strong_repair_kit", "2"});
     verify(runs).sweep(ann);
-    verify(console).sendMessage(Said.text("Queued 2 Strong Repair Kit for Ann (c1)."));
+    verify(console).sendMessage(Said.text("Queued 2 Strong Repair Kit for Ann (" + charUuid + ")."));
 
     // online inside dungeon -> sweep NOT called
     when(runs.inDungeonWorld(ann)).thenReturn(true);
-    c.run(console, new String[] {"owe", "Ann", "c1", "m.consumables.strong_repair_kit", "2"});
+    c.run(console, new String[] {"owe", "Ann", charUuid, "m.consumables.strong_repair_kit", "2"});
     verify(runs, times(1)).sweep(ann);
 
     // valid v.dirt allowed and offline player skips sweep
     var dirt = spy(new org.bukkit.inventory.ItemStack(org.bukkit.Material.DIRT));
     doReturn(net.kyori.adventure.text.Component.text("Dirt")).when(dirt).effectiveName();
     when(loot.item("v.dirt")).thenReturn(dirt);
-    when(lockers.oweTo(ann.getUniqueId(), "c1", dirt, 1)).thenReturn(true);
+    when(lockers.oweTo(ann.getUniqueId(), charUuid, dirt, 1)).thenReturn(true);
     ann.disconnect();
-    c.run(console, new String[] {"owe", "Ann", "c1", "v.dirt"});
+    c.run(console, new String[] {"owe", "Ann", charUuid, "v.dirt"});
     verify(runs, times(1)).sweep(ann);
-    verify(console).sendMessage(Said.text("Queued 1 Dirt for Ann (c1)."));
+    verify(console).sendMessage(Said.text("Queued 1 Dirt for Ann (" + charUuid + ")."));
   }
 }

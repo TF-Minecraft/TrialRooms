@@ -570,6 +570,13 @@ public final class DungeonCommand {
             Texts.error("staff.unknown-player", "player", args[1]).send(sender);
             return;
         }
+        String character;
+        try {
+            character = java.util.UUID.fromString(args[2]).toString();
+        } catch (IllegalArgumentException e) {
+            Texts.error("staff.bad-character", "character", args[2]).send(sender);
+            return;
+        }
         int amount = 1;
         if (args.length >= 5) {
             try {
@@ -593,7 +600,6 @@ public final class DungeonCommand {
             Texts.error("staff.no-item", "item", path).send(sender);
             return;
         }
-        String character = args[2];
         if (!lockers.oweTo(target.getUniqueId(), character, item, amount)) {
             Texts.error("staff.not-saved").send(sender);
             return;
